@@ -1,0 +1,19 @@
+{
+  // The shared code, the UI and the tests. The extension's own code is
+  // checked by extension/tsconfig.json, on WXT's generated config.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+    "strict": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "paths": { "@/*": ["./src/ui/*"] }
+  },
+  "include": ["src/**/*", "test/**/*", "selectors.json", "vitest.config.ts"]
+}

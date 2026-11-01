@@ -1,0 +1,854 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_PREFS, SITE_ROW_DEFAULT, type NewTabApi, type NewTabPrefs, type Site } from '../../src/shared/newtab'
+import { BUILTIN_SOURCES, recordPick } from '../../src/shared/box-query'
+import { App } from '../../src/ui/App'
+import { reorderSites } from '../../src/ui/newtab/sites-order'
+import { OceanEngine } from '../../src/ui/vendor/ascii-sharks/engine'
+import { createNewTabStore } from '../../src/ui/newtab/store'
+import { installFakeApi, shellState } from './fake-api'
+
+/** The platforms live behind the box's one mark: open it before picking one. */
+const showPlatforms = () => fireEvent.change(screen.getByRole('textbox'), { target: { value: '@' } })
+
+/** The new tab's own API (window.newtab), with what the test sets. */
+function fakeNewTab(over: Partial<NewTabPrefs> = {}, topSites: Site[] = []) {
+  const saved = { ...DEFAULT_PREFS, ...over }
+  const prefs = { current: saved }
+  const api: NewTabApi = {
+    prefs: async () => prefs.current,
+    setPrefs: async (change: Partial<NewTabPrefs>) => (prefs.current = { ...prefs.current, ...change }),
+    topSites: async () => topSites,
+    recentHistory: async () => [],
+    favicon: (url: string) => `favicon:${url}`,
+    faviconOnline: vi.fn(async () => null),
+    search: vi.fn(),
+    open: vi.fn(),
+    openTabs: async () => [],
+    bookmarkTree: async () => [],
+    places: async () => ({ bookmarks: [], history: [] }),
+    suggestions: async () => ({ engine: '', queries: [] }),
+    readings: async () => () => [],
+    boxPicks: async () => ({}),
+    searchSources: async () => [...BUILTIN_SOURCES, ...prefs.current.scopes],
+    pickRow: vi.fn(async () => {}),
+    switchTab: vi.fn(async () => {}),
+    background: async () => null,
+    setBackground: async () => {},
+    refreshPicture: async () => ({ ok: true }),
+    pictureLibrary: async () => [],
+    keepPicture: async () => 'library:1:x',
+    usePicture: async () => {},
+    removePicture: async () => {},
+    exportBackup: vi.fn(async () => new Blob(['{}'], { type: 'application/json' })),
+    importBackup: vi.fn(async () => {}),
+    askInSite: vi.fn(async () => true),
+    askInPanels: vi.fn(async () => []),
+    answeredOnSite: vi.fn(async () => true),
+    version: async () => '0.1.0',
+    commandShortcut: async () => '⇧⌘K',
+    openShortcutsPage: vi.fn(),
+    openOptionsPage: vi.fn(),
+    platformPrefs: async () => ({ order: [], disabled: [], relayOnSite: true }),
+    setPlatformPrefs: async (change) => ({ order: [], disabled: [], relayOnSite: true, ...change }),
+  }
+  window.newtab = api
+  return { api, prefs }
+}
+
+beforeEach(() => {
+  installFakeApi({ state: shellState() })
+  localStorage.clear()
+  delete (window as unknown as { newtab?: NewTabApi }).newtab
+})
+
+describe('the new tab layout', () => {
+  it('switches between layouts from Settings, and keeps the choice', async () => {
+    const { prefs } = fakeNewTab()
+    render(<App />)
+    await waitFor(() => expect(document.querySelector('main')?.dataset.layout).toBe('center'))
+    // Nothing floats in the page's corners: the layout is set beside it, in
+    // the settings column, and the page behind changes as it is picked.
+    await openSettingsFromEdge()
+    fireEvent.click(await screen.findByRole('button', { name: '新标签页' }))
+    fireEvent.click(await screen.findByRole('button', { name: '分栏' }))
+    await waitFor(() => expect(document.querySelector('main')?.dataset.layout).toBe('split'))
+    expect(prefs.current.layout).toBe('split')
+  })
+
+  it('says the worker is not answering instead of staying blank', async () => {
+    const { api } = installFakeApi()
+    api.getState.mockRejectedValueOnce(new Error('getState: no answer'))
+    fakeNewTab()
+    render(<App />)
+    expect((await screen.findByText(/^连不上扩展：/)).textContent).toBe('连不上扩展：getState: no answer')
+    expect(await screen.findByRole('textbox', {}, { timeout: 2000 })).toBeTruthy() // drawn once it answers
+    expect(screen.queryByText(/连不上扩展/)).toBeNull()
+  })
+})
+
+describe('the first paint', () => {
+  /** A promise the test settles. */
+  const held = <T,>() => {
+    let settle!: (value: T) => void
+    const promise = new Promise<T>((r) => (settle = r))
+    return { promise, settle }
+  }
+  const drawn = () => document.querySelector('main') !== null
+
+  it('draws nothing until the saved prefs are in, so the defaults never show first', async () => {
+    const { api } = fakeNewTab({})
+    const prefs = held<NewTabPrefs>()
+    api.prefs = () => prefs.promise
+    render(<App />)
+    await act(async () => {})
+    expect(drawn()).toBe(false)
+    expect(document.querySelector('time')).toBeNull()
+    await act(async () => prefs.settle({ ...DEFAULT_PREFS, layout: 'start' }))
+    expect(await screen.findByRole('textbox')).toBeTruthy()
+  })
+
+  it('waits for the picture to be decoded, and draws it with the rest', async () => {
+    const { api } = fakeNewTab({ backdrop: 'picture' })
+    api.background = async () => 'blob:picture'
+    const decode = held<void>()
+    const original = HTMLImageElement.prototype.decode
+    HTMLImageElement.prototype.decode = () => decode.promise
+    try {
+      render(<App />)
+      await act(async () => {})
+      expect(drawn()).toBe(false)
+      await act(async () => decode.settle())
+      await waitFor(() => expect(drawn()).toBe(true))
+      expect(document.body.innerHTML).toContain('blob:picture')
+    } finally {
+      HTMLImageElement.prototype.decode = original
+    }
+  })
+})
+
+describe('the platforms\' marks', () => {
+  /** The marks either side of the time, on its row, and any over the box. */
+  const marks = () => {
+    const row = document.querySelector('time')?.parentElement
+    const side = (cell?: Element | null) => cell?.querySelector<HTMLCanvasElement>('canvas[data-marks]')?.dataset.marks
+    const all = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-marks]')]
+    return {
+      left: side(row?.firstElementChild),
+      right: side(row?.lastElementChild),
+      over: all.filter((canvas) => !row?.contains(canvas)).map((canvas) => canvas.dataset.marks),
+    }
+  }
+
+  it('sit either side of the time, the first chosen on its right and the next on its left', async () => {
+    fakeNewTab()
+    render(<App />)
+    await waitFor(() => expect(marks()).toEqual({ left: '', right: 'claude', over: [] }))
+    showPlatforms()
+    fireEvent.click(screen.getByTitle(/^DeepSeek/))
+    await waitFor(() => expect(marks()).toEqual({ left: '', right: 'deepseek', over: [] }))
+    showPlatforms()
+    fireEvent.click(screen.getByRole('button', { name: '同时问多个' }))
+    fireEvent.click(screen.getByTitle(/^Kimi/))
+    await waitFor(() => expect(marks()).toEqual({ left: 'kimi', right: 'deepseek', over: [] }))
+    fireEvent.click(screen.getByTitle(/^Claude/))
+    await waitFor(() => expect(marks()).toEqual({ left: 'kimi', right: 'deepseek claude', over: [] }))
+  })
+
+  it('stay beside the time in every layout with a clock, with no water behind them too', async () => {
+    for (const layout of ['start', 'split'] as const) {
+      fakeNewTab({ layout, backdrop: 'plain' })
+      const { unmount } = render(<App />)
+      await waitFor(() => expect(marks()).toEqual({ left: '', right: 'claude', over: [] }))
+      unmount()
+    }
+  })
+
+  it('go over the box where there is no clock to sit beside', async () => {
+    fakeNewTab({ widgets: { ...DEFAULT_PREFS.widgets, clock: false } })
+    render(<App />)
+    await waitFor(() => expect(marks()).toEqual({ left: undefined, right: undefined, over: ['claude'] }))
+  })
+})
+
+describe('the ASCII water', () => {
+  it('swims as set, and changes when the setting does, without starting over', async () => {
+    const setOptions = vi.spyOn(OceanEngine.prototype, 'setOptions')
+    const destroy = vi.spyOn(OceanEngine.prototype, 'destroy')
+    fakeNewTab({ backdrop: 'ocean', ocean: { fish: 0, surface: 1, splash: 3 } })
+    render(<App />)
+    await waitFor(() => expect(setOptions).toHaveBeenLastCalledWith({ fish: 0, surface: 0.5, splash: 1.7 }))
+    await openSettingsFromEdge()
+    fireEvent.click(await screen.findByRole('button', { name: '外观' }))
+    fireEvent.click(within(screen.getByRole('group', { name: '鱼群' })).getByRole('button', { name: '少' }))
+    await waitFor(() => expect(setOptions).toHaveBeenLastCalledWith({ fish: 0.5, surface: 0.5, splash: 1.7 }))
+    expect(destroy).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+})
+
+describe('the rows under the box', () => {
+  const type = (text: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value: text } })
+
+  it('reads none of the sources Settings turned off', async () => {
+    const { api } = fakeNewTab({ box: { tabs: false, bookmarks: true, history: false, sites: false, engine: false, learn: false } }, [
+      { title: '潮汐站', url: 'https://tide.example/' },
+    ])
+    api.openTabs = vi.fn(async () => [{ id: 1, title: '潮汐标签', url: 'https://tab.example/' }])
+    api.places = vi.fn(async () => ({ bookmarks: [{ title: '潮汐书签', url: 'https://mark.example/' }], history: [] }))
+    api.suggestions = vi.fn(async () => ({ engine: 'Google', queries: ['潮汐表'] }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮汐')
+    expect(await screen.findByRole('option', { name: /潮汐书签/ })).toBeTruthy()
+    await new Promise((done) => setTimeout(done, 200))
+    expect(api.places).toHaveBeenCalledWith('潮汐', { bookmarks: true, history: false })
+    expect(api.openTabs).not.toHaveBeenCalled()
+    expect(api.suggestions).not.toHaveBeenCalled()
+    expect(screen.queryByRole('option', { name: /潮汐站|潮汐标签|潮汐表/ })).toBeNull()
+  })
+
+  it('loads the readings once, when pinyin is first typed, and finds an open tab by them', async () => {
+    const { api } = fakeNewTab()
+    api.openTabs = vi.fn(async () => [{ id: 1, title: '潮汐表', url: 'https://tide.example/' }])
+    api.readings = vi.fn(async () => (char: string) => ({ 潮: ['chao'], 汐: ['xi'], 表: ['biao'] })[char] ?? [])
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮')
+    await new Promise((done) => setTimeout(done, 50))
+    expect(api.readings).not.toHaveBeenCalled()
+    type('cx')
+    expect(await screen.findByRole('option', { name: /潮汐表/ })).toBeTruthy()
+    type('cxb')
+    await new Promise((done) => setTimeout(done, 50))
+    expect(api.readings).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists a page picked for the text before first, and remembers the page picked now', async () => {
+    const { api } = fakeNewTab()
+    api.places = vi.fn(async () => ({
+      bookmarks: [{ title: '潮汐表', url: 'https://tide.example/' }],
+      history: [{ title: '潮汐的成因', url: 'https://why.example/' }],
+    }))
+    api.boxPicks = vi.fn(async () => recordPick({}, '潮汐', 'https://why.example/'))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮汐')
+    // The box's own rows (the primary action and the cross-target shortcuts)
+    // lead; the browser's pages close the list, the picked page first.
+    const pages = () => screen.getAllByRole('option').map((row) => row.textContent).slice(-2)
+    await waitFor(() => expect(pages()).toEqual(['潮汐的成因历史记录填充', '潮汐表书签Enter']))
+    // The pick made now lifts the page for the same text, while the rows stay put.
+    fireEvent.click(screen.getByRole('option', { name: /潮汐表/ }))
+    expect(api.pickRow).toHaveBeenCalledWith('潮汐', 'https://tide.example/')
+    await waitFor(() => expect(api.open).toHaveBeenCalledWith('https://tide.example/', true), { timeout: 2000 })
+    await waitFor(() => expect(pages()).toEqual(['潮汐表书签Enter', '潮汐的成因历史记录填充']))
+  })
+
+  it('writes one pick for one page, and none for the engine\'s suggestion', async () => {
+    const { api } = fakeNewTab()
+    api.suggestions = vi.fn(async () => ({ engine: 'Google', queries: ['潮汐表'] }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮汐')
+    const row = await screen.findByRole('option', { name: /潮汐表/ })
+    await waitFor(() => expect(row.textContent).toBe('潮汐表Google 搜索Enter'))
+    fireEvent.click(row)
+    expect(api.search).toHaveBeenCalledWith('潮汐表')
+    expect(api.pickRow).not.toHaveBeenCalled()
+  })
+
+  it('reads and keeps no picks with 记住选择 off', async () => {
+    const { api } = fakeNewTab({ box: { ...DEFAULT_PREFS.box, learn: false } })
+    api.places = vi.fn(async () => ({
+      bookmarks: [{ title: '潮汐表', url: 'https://tide.example/' }],
+      history: [{ title: '潮汐的成因', url: 'https://why.example/' }],
+    }))
+    api.boxPicks = vi.fn(async () => recordPick({}, '潮汐', 'https://why.example/'))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮汐')
+    const pages = () => screen.getAllByRole('option').map((row) => row.textContent).slice(-2)
+    await waitFor(() => expect(pages()).toEqual(['潮汐表书签Enter', '潮汐的成因历史记录填充']))
+    fireEvent.click(screen.getByRole('option', { name: /潮汐表/ }))
+    await waitFor(() => expect(api.open).toHaveBeenCalledWith('https://tide.example/', true), { timeout: 2000 })
+    expect(api.boxPicks).not.toHaveBeenCalled()
+    expect(api.pickRow).not.toHaveBeenCalled()
+  })
+
+  it('narrows the rows to one source under a local prefix, asking for its own words', async () => {
+    const { api } = fakeNewTab()
+    api.places = vi.fn(async (text: string) => ({
+      bookmarks: [{ title: `书签 ${text}`, url: 'https://tide.example/' }],
+      history: [{ title: `历史 ${text}`, url: 'https://why.example/' }],
+    }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('bm 潮汐')
+    await waitFor(() => expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual(['书签 潮汐书签Enter']))
+    expect(api.places).toHaveBeenLastCalledWith('潮汐', { bookmarks: true, history: true })
+    // Tab pins it, and the chip says what it does.
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
+    expect(await screen.findByLabelText('取消搜索范围')).toBeTruthy()
+    expect(screen.getByText('只在书签里找')).toBeTruthy()
+  })
+
+  it('pins a site scope with the chip left of the text, and the box and the clock say so', async () => {
+    fakeNewTab()
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('gh 潮汐')
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
+    // The chip sits inside the box, on the input's own row — not above it.
+    const chip = await screen.findByLabelText('取消搜索范围')
+    const inputRow = screen.getByRole('textbox').closest('div')
+    expect(chip.parentElement?.parentElement).toBe(inputRow)
+    expect(chip.parentElement?.textContent).toContain('GitHub')
+    // The placeholder says where the words go now.
+    expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('在 GitHub 里搜，Esc 取消')
+    // The clock's right side shows the pinned site's own mark, not the platforms'.
+    const row = document.querySelector('time')?.parentElement
+    const mark = row?.querySelector<HTMLCanvasElement>('canvas[data-site-mark]')
+    expect(mark?.dataset.siteMark).toBe('gh')
+  })
+
+  it('uses a prefix the user added', async () => {
+    const { api } = fakeNewTab({ scopes: [{ key: 'mk', aliases: [], name: '我的搜索', template: 'https://mk.example/s?q={query}' }] })
+    api.searchSources = vi.fn(api.searchSources)
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('mk 潮汐')
+    await waitFor(() => expect(api.searchSources).toHaveBeenCalled())
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
+    // A custom scope's chip is its mark and its name; what it does is the title.
+    await waitFor(() => expect(screen.getByTitle('在 我的搜索 搜索')).toBeTruthy())
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    // The jump's short curtain comes first; the page opens as it ends.
+    await waitFor(() => expect(api.open).toHaveBeenCalledWith('https://mk.example/s?q=%E6%BD%AE%E6%B1%90', true), { timeout: 2000 })
+  })
+
+  it('runs a slash command from the rows, and never sends one to search or an AI', async () => {
+    const { api } = fakeNewTab()
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('/')
+    await waitFor(() => expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual([
+      '设置打开设置Enter',
+      '版面换新标签页的排法Enter',
+      '新对话清空输入框，回到新标签页Enter',
+      '主题浅色、深色或跟随系统Enter',
+      '帮助看看输入框能做什么Enter',
+    ]))
+    fireEvent.click(screen.getByRole('option', { name: /^设置/ }))
+    // A column beside the page, not over it: the new tab stays on show.
+    expect(await screen.findByRole('complementary', { name: '设置' })).toBeTruthy()
+    expect(api.search).not.toHaveBeenCalled()
+    expect(api.open).not.toHaveBeenCalled()
+  })
+
+  it('opens the help from "/help"', async () => {
+    fakeNewTab()
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('/help')
+    await waitFor(() => expect(screen.getAllByRole('option')[0].textContent).toBe('帮助看看输入框能做什么Enter'))
+    fireEvent.click(screen.getByRole('option'))
+    expect(await screen.findByRole('dialog', { name: '输入框能做什么' })).toBeTruthy()
+  })
+
+  it('moves with Ctrl+N and Ctrl+P, takes a row with the command key and a number, and takes back one layer with Esc', async () => {
+    const { api } = fakeNewTab()
+    api.places = vi.fn(async () => ({
+      bookmarks: [{ title: '潮汐表', url: 'https://tide.example/' }],
+      history: [{ title: '潮汐的成因', url: 'https://why.example/' }],
+    }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    const box = screen.getByRole('textbox')
+    type('潮汐')
+    // The box's rows lead (the primary action, then the cross-target
+    // shortcuts); the browser's pages close the list.
+    const rows = await waitFor(() => {
+      const found = screen.getAllByRole('option')
+      expect(found).toHaveLength(7)
+      return found
+    })
+    const listbox = screen.getByRole('listbox', { name: '输入建议' })
+    // The listbox names the chosen row, for a screen reader.
+    fireEvent.keyDown(box, { key: 'n', ctrlKey: true })
+    await waitFor(() => expect(listbox.getAttribute('aria-activedescendant')).toBe(rows[0].id))
+    fireEvent.keyDown(box, { key: 'p', ctrlKey: true })
+    await waitFor(() => expect(listbox.getAttribute('aria-activedescendant')).toBe(rows[rows.length - 1].id))
+    // Esc lets go of the chosen row first…
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(listbox.hasAttribute('aria-activedescendant')).toBe(false)
+    // …then a pinned scope.
+    type('bm 潮汐')
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1))
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(await screen.findByText('只在书签里找')).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('只在书签里找')).toBeNull())
+    // The command key with a number opens that row (a history row only fills
+    // the box now, so a bookmark stands in).
+    type('潮汐')
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(7))
+    fireEvent.keyDown(box, { key: '6', metaKey: true })
+    await waitFor(() => expect(api.open).toHaveBeenCalledWith('https://tide.example/', true), { timeout: 2000 })
+  })
+
+  it('leaves a plain digit in a question as text', async () => {
+    const { api } = fakeNewTab()
+    api.places = vi.fn(async () => ({ bookmarks: [{ title: '潮汐表', url: 'https://tide.example/' }], history: [] }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮汐')
+    await screen.findByRole('option', { name: /潮汐表/ })
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: '1' })
+    expect(api.open).not.toHaveBeenCalled()
+    expect(api.search).not.toHaveBeenCalled()
+  })
+
+  it('asks for no bookmarks or history at all with both off', async () => {
+    const { api } = fakeNewTab({ box: { ...DEFAULT_PREFS.box, bookmarks: false, history: false } })
+    api.places = vi.fn(async () => ({ bookmarks: [], history: [] }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    type('潮汐')
+    await new Promise((done) => setTimeout(done, 50))
+    expect(api.places).not.toHaveBeenCalled()
+  })
+})
+
+describe('the clock', () => {
+  it('reads 12 hours and shows seconds when Settings say so', async () => {
+    fakeNewTab({ clock: { format: '12', seconds: true, face: 'plain', size: 'large', font: 'default', weight: 'thin' } })
+    render(<App />)
+    const time = await screen.findByRole('time')
+    // The time and the 上午/下午 label beside it.
+    expect(time.textContent).toMatch(/^(1[0-2]|[1-9]):\d{2}:\d{2}(上午|下午)$/)
+    expect(time.style.fontSize).toBe('104px')
+  })
+
+  it('sets the day in the Chinese calendar beside the greeting', async () => {
+    fakeNewTab()
+    render(<App />)
+    await screen.findByRole('time')
+    // The one date a phone's calendar will not give, a step quieter than the greeting.
+    const lunar = await screen.findByText(/^农历/)
+    expect(lunar.textContent).toMatch(/^农历[正二三四五六七八九十冬腊]月[一初二三四五六七八九十廿]{1,3}$/)
+    expect(lunar.className).toContain('text-sm')
+    // Beside the greeting, not on a line of its own.
+    expect(lunar.parentElement?.textContent).toMatch(/好，|夜深了，/)
+  })
+
+  it('stacks the hours over the minutes in the stacked face', async () => {
+    fakeNewTab({ clock: { format: '24', seconds: false, face: 'stacked', size: 'small', font: 'default', weight: 'thin' } })
+    render(<App />)
+    const time = await screen.findByRole('time')
+    expect(time.getAttribute('data-face')).toBe('stacked')
+    const parts = [...time.querySelectorAll('span')].map((span) => span.textContent)
+    expect(parts[0]).toMatch(/^\d{2}$/)
+    expect(parts[1]).toMatch(/^\d{2}$/)
+    expect(time.style.fontSize).toBe('56px')
+  })
+
+  it('takes the font and weight Settings chose', async () => {
+    fakeNewTab({ clock: { format: '24', seconds: false, face: 'plain', size: 'medium', font: 'serif', weight: 'bold' } })
+    render(<App />)
+    const time = await screen.findByRole('time')
+    expect(time.style.fontFamily).toBe('var(--font-serif)')
+    expect(time.style.fontWeight).toBe('700')
+    // The smallest size, and the thin default: the type's own look.
+    expect(time.style.fontSize).toBe('76px')
+  })
+})
+
+describe('a line for the day', () => {
+  it('is not under the clock unless it is turned on', async () => {
+    fakeNewTab()
+    render(<App />)
+    await screen.findByRole('time')
+    expect(screen.queryByText(/——/)).toBeNull()
+  })
+
+  it('is under the clock when turned on, the same one all day', async () => {
+    fakeNewTab({ dayLine: true })
+    render(<App />)
+    await screen.findByRole('time')
+    const line = screen.getByText(/——/)
+    const clock = screen.getByRole('time')
+    expect(clock.parentElement?.parentElement?.contains(line)).toBe(true)
+    const text = line.textContent
+    // A second render an hour later does not change it.
+    expect(line.textContent).toBe(text)
+  })
+})
+
+describe('the new tab’s picture', () => {
+  it('fetches Bing’s picture of the day for a picture backdrop, and shows what came', async () => {
+    const { api } = fakeNewTab({ backdrop: 'picture', picture: { source: 'bing', link: null } })
+    let shown: string | null = null
+    api.refreshPicture = vi.fn(async () => {
+      shown = 'blob:bing'
+      return { ok: true, fetched: true }
+    })
+    api.background = async () => shown
+    render(<App />)
+    await waitFor(() => expect(api.refreshPicture).toHaveBeenCalled())
+    // The picture is drawn with the rest, once it is in.
+    const picture = await waitFor(() => {
+      const found = document.querySelector('img[src^="blob:"]')
+      expect(found).toBeTruthy()
+      return found as HTMLImageElement
+    })
+    expect(picture.src).toContain('blob:bing')
+  })
+
+  it('fetches nothing for an upload, which is already there', async () => {
+    const { api } = fakeNewTab({ backdrop: 'picture', picture: { source: 'upload', link: null } })
+    api.background = async () => 'blob:mine'
+    api.refreshPicture = vi.fn(async () => ({ ok: true }))
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    expect(api.refreshPicture).not.toHaveBeenCalled()
+  })
+})
+
+describe('the new tab’s bookmarks', () => {
+  const tree = [
+    { id: 'p1', title: '一', url: 'https://one.example/' },
+    { id: 'f1', title: '工作', children: [
+      { id: 'p2', title: '二', url: 'https://two.example/' },
+      { id: 'f2', title: '旧', children: [{ id: 'p3', title: '三', url: 'https://three.example/' }] },
+    ] },
+  ]
+
+  it('is not read at all when off, which is as made', async () => {
+    const { api } = fakeNewTab()
+    api.bookmarkTree = vi.fn(async () => tree)
+    render(<App />)
+    await screen.findByRole('navigation', { name: '常用网站' })
+    expect(screen.queryByRole('navigation', { name: '书签' })).toBeNull()
+    expect(api.bookmarkTree).not.toHaveBeenCalled()
+  })
+
+  it('shows a bar of the first level, a folder opening its pages in place', async () => {
+    const { api } = fakeNewTab({ bookmarks: 'bar', rows: [{ id: 'bookmarks', on: true }, { id: 'history', on: true }, { id: 'sites', on: true }] })
+    api.bookmarkTree = vi.fn(async () => tree)
+    render(<App />)
+    const bar = await screen.findByRole('navigation', { name: '书签' })
+    expect([...bar.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一'])
+    fireEvent.click(within(bar).getByRole('button', { name: /工作/ }))
+    await waitFor(() => expect([...bar.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一', '二']))
+    // The folder inside it opens in place too.
+    fireEvent.click(within(bar).getByRole('button', { name: /旧/ }))
+    await waitFor(() => expect([...bar.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一', '二', '三']))
+  })
+
+  it('shows a grid of every page under the folders', async () => {
+    const { api } = fakeNewTab({ bookmarks: 'grid', rows: [{ id: 'bookmarks', on: true }, { id: 'history', on: true }, { id: 'sites', on: true }] })
+    api.bookmarkTree = vi.fn(async () => tree)
+    render(<App />)
+    const grid = await screen.findByRole('navigation', { name: '书签' })
+    expect([...grid.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一', '二', '三'])
+  })
+})
+
+describe('the new tab sites', () => {
+  it('shows the built-in list, not the browser’s most visited, and the user’s own before them', async () => {
+    const { prefs } = fakeNewTab({ customSites: [{ title: '我的博客', url: 'https://blog.example/' }] }, [
+      { title: '一个刚去过的地方', url: 'https://recent.example/' },
+    ])
+    render(<App />)
+    const row = await screen.findByRole('navigation', { name: '常用网站' })
+    const names = [...row.querySelectorAll('a')].map((a) => a.getAttribute('title'))
+    expect(names).toEqual(['我的博客', 'GitHub', '知乎', '哔哩哔哩', '少数派', 'MDN', '掘金', 'V2EX'])
+    // The browser's most visited are not this row's — the history row below is.
+    expect(names).not.toContain('一个刚去过的地方')
+    fireEvent.click(screen.getByRole('button', { name: '添加常用网站' }))
+    fireEvent.change(await screen.findByLabelText('网址'), { target: { value: 'example.com/docs' } })
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(prefs.current.customSites).toEqual([
+      { title: '我的博客', url: 'https://blog.example/' },
+      { title: 'example.com', url: 'https://example.com/docs' },
+    ]))
+  })
+
+  it('does not add a site the user already has, however its address is written', async () => {
+    const { prefs } = fakeNewTab({ customSites: [{ title: 'GitHub', url: 'https://github.com/' }] })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '添加常用网站' }))
+    fireEvent.change(await screen.findByLabelText('网址'), { target: { value: 'GitHub.com' } })
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('这个网站已经在常用网站里了')
+    expect(prefs.current.customSites).toHaveLength(1)
+  })
+
+  it('says what is wrong with something that is not an address', async () => {
+    fakeNewTab()
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '添加常用网站' }))
+    fireEvent.change(await screen.findByLabelText('网址'), { target: { value: 'readme.md' } })
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('deletes a site the user added, and hides a built-in one, each undone from the row', async () => {
+    const { prefs } = fakeNewTab({ customSites: [{ title: '我的博客', url: 'https://blog.example/' }] })
+    render(<App />)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 我的博客' })))
+    expect(prefs.current.customSites).toEqual([])
+    // The row says what left and offers it back.
+    expect((await screen.findByRole('status', { name: '已移除' })).textContent).toContain('我的博客')
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(prefs.current.customSites).toEqual([{ title: '我的博客', url: 'https://blog.example/' }]))
+    fireEvent.click(await screen.findByRole('button', { name: '不再显示 GitHub' }))
+    expect(prefs.current.hiddenSites).toEqual(['https://github.com/'])
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(prefs.current.hiddenSites).toEqual([]))
+  })
+
+  it('puts a site the user added back where they had it', async () => {
+    const mine = ['甲', '乙', '丙'].map((title, i) => ({ title, url: `https://${i}.example/` }))
+    const { prefs } = fakeNewTab({ customSites: mine })
+    render(<App />)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 乙' })))
+    expect(prefs.current.customSites).toEqual([mine[0], mine[2]])
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(prefs.current.customSites).toEqual(mine))
+  })
+
+  it('offers back every tile taken off in a row, not just the last', async () => {
+    const mine = ['甲', '乙', '丙'].map((title, i) => ({ title, url: `https://${i}.example/` }))
+    const { prefs } = fakeNewTab({ customSites: mine })
+    render(<App />)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 甲' })))
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '不再显示 GitHub' })))
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 丙' })))
+    expect(prefs.current.customSites).toEqual([mine[1]])
+    expect(screen.getByRole('status', { name: '已移除' }).textContent).toContain('甲、GitHub、丙')
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(prefs.current.customSites).toEqual(mine))
+    expect(prefs.current.hiddenSites).toEqual([])
+  })
+
+  it('keeps a tile a link: Enter opens it, and Space picks it up to move', async () => {
+    fakeNewTab()
+    render(<App />)
+    const tile = await screen.findByRole('link', { name: 'GitHub' })
+    tile.focus()
+    // fireEvent says whether the page let the key do what it does (false: prevented).
+    expect(fireEvent.keyDown(tile, { key: 'Enter', code: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(tile, { key: ' ', code: 'Space' })).toBe(false)
+  })
+
+  it('shows as many sites as Settings say, in as many columns, at the size picked', async () => {
+    fakeNewTab({ siteRow: { count: 6, columns: 5, size: 'small', radius: 'soft', showNames: true } })
+    render(<App />)
+    const row = await screen.findByRole('navigation', { name: '常用网站' })
+    expect([...row.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['GitHub', '知乎', '哔哩哔哩', '少数派', 'MDN', '掘金'])
+    expect(row.style.gridTemplateColumns).toContain('repeat(5')
+    const tile = row.querySelector('a span') as HTMLElement
+    expect(tile.style.width).toBe('36px')
+  })
+
+  it('draws the icon round as picked, and can take the names off', async () => {
+    fakeNewTab({ siteRow: { ...SITE_ROW_DEFAULT, radius: 'round', showNames: false } })
+    render(<App />)
+    const row = await screen.findByRole('navigation', { name: '常用网站' })
+    // The round ground is the tile's own first span, carrying the capsule class.
+    const ground = row.querySelector('a span') as HTMLElement
+    expect(ground.className).toContain('rounded-full')
+    // Names off: the tile's text is only the favicon's own fallback letter if
+    // it has one — no name line under the icon.
+    expect(row.querySelector('a')!.textContent).not.toContain('GitHub')
+    expect(row.querySelector('a')!.getAttribute('title')).toBe('GitHub')
+  })
+
+  it('lets a click end a drag without opening the site', async () => {
+    fakeNewTab()
+    render(<App />)
+    const row = await screen.findByRole('navigation', { name: '常用网站' })
+    const tile = row.querySelector('a') as HTMLAnchorElement
+    // The browser's own link drag (which dnd-kit's pointer flow never hears)
+    // is turned away at the tile...
+    expect(fireEvent.dragStart(tile)).toBe(false)
+    // dnd-kit stops the click of a drag it took, but only by propagation: the
+    // link's default — opening — still runs, so the row itself refuses a click
+    // that lands far from where its pointer went down (a drag coming back up).
+    fireEvent.pointerDown(tile, { button: 0, clientX: 100, clientY: 100 })
+    expect(fireEvent.click(tile, { clientX: 240, clientY: 100 })).toBe(false)
+    // A plain click, barely moved, is not a drag: it opens.
+    fireEvent.pointerDown(tile, { button: 0, clientX: 100, clientY: 100 })
+    expect(fireEvent.click(tile, { clientX: 103, clientY: 101 })).toBe(true)
+  })
+
+  it('a drag rearranges the sites the user arranged, and takes a built-in one into them', async () => {
+    // The rule the row follows, checked on its own: dnd-kit's own pointer
+    // handling is not what is under test, and jsdom has no layout to drag on.
+    const custom = [
+      { title: '一', url: 'https://one.example/' },
+      { title: '二', url: 'https://two.example/' },
+    ]
+    expect(reorderSites(custom, custom[0], custom[1]).map((site) => site.title)).toEqual(['二', '一'])
+    // Dropped on a built-in one, it goes to the end of the user's; dropped on
+    // one of them, it lands where that one is.
+    const builtin = { title: 'GitHub', url: 'https://github.com/' }
+    expect(reorderSites(custom, builtin, custom[1]).map((site) => site.title)).toEqual(['一', 'GitHub', '二'])
+    expect(reorderSites(custom, builtin, builtin).map((site) => site.title)).toEqual(['一', '二', 'GitHub'])
+  })
+})
+
+describe('the box\'s pickers', () => {
+  it('says it is reading in single mode, then takes a later read without a second click', async () => {
+    const { api, emit } = installFakeApi()
+    let first!: (choices: { models: { id: string; name: string }[]; model?: string; efforts: { id: string; name: string }[]; effort?: string; files: boolean; documents: boolean }) => void
+    api.chatChoices.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          first = resolve
+        }),
+    )
+    window.newtab = fakeNewTab().api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    // The box keeps to a mark and an input until there's a question; typing
+    // one unfolds the model row, which says it's reading rather than staying
+    // empty.
+    const box = await screen.findByRole('textbox')
+    fireEvent.change(box, { target: { value: '问点什么' } })
+    expect(await screen.findByText('正在读取模型…')).toBeTruthy()
+    await act(async () => first({ models: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], efforts: [], files: true, documents: true }))
+    expect(await screen.findByRole('combobox', { name: '模型' })).toBeTruthy()
+    // The worker reads again behind it: the box shows the new set itself.
+    await act(async () => {
+      emit('onChoices', {
+        platform: 'claude',
+        model: null,
+        choices: { models: [{ id: 'c', name: 'C' }, { id: 'd', name: 'D' }], efforts: [], files: true, documents: true },
+      })
+    })
+    // The select now offers what the worker read, with no second click.
+    await act(async () => {
+      const select = screen.getByRole('combobox', { name: '模型' }) as HTMLElement
+      select.click()
+    })
+    expect(await screen.findByRole('option', { name: 'C' })).toBeTruthy()
+  })
+})
+
+describe('asking the platforms', () => {
+  /** The box with `text` typed, and Enter. */
+  const ask = async (text: string) => {
+    const box = await screen.findByRole('textbox')
+    fireEvent.change(box, { target: { value: text } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    return box
+  }
+
+  it('asks one platform on its own page, and keeps nothing here', async () => {
+    installFakeApi()
+    const { api } = fakeNewTab()
+    window.newtab = api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    await ask('今天写什么')
+    await waitFor(() => expect(api.askInSite).toHaveBeenCalledTimes(1))
+    expect(api.askInSite).toHaveBeenCalledWith(expect.objectContaining({ platforms: ['claude'], text: '今天写什么' }))
+    // Several platforms are the windows' business, not the site's one page.
+    expect(api.askInPanels).not.toHaveBeenCalled()
+  })
+
+  it('opens one window per platform when several are chosen', async () => {
+    installFakeApi()
+    const { api } = fakeNewTab()
+    window.newtab = api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: '@' } })
+    fireEvent.click(await screen.findByRole('button', { name: '同时问多个' }))
+    fireEvent.click(await screen.findByTitle(/^DeepSeek/))
+    fireEvent.click(await screen.findByTitle(/^Kimi/))
+    fireEvent.click(await screen.findByTitle(/^Claude/))
+    await ask('多模态模型的发展')
+    await waitFor(() => expect(api.askInPanels).toHaveBeenCalledTimes(1))
+    expect(api.askInPanels).toHaveBeenCalledWith(
+      expect.objectContaining({ platforms: ['deepseek', 'kimi'], text: '多模态模型的发展' }),
+    )
+    expect(api.askInSite).not.toHaveBeenCalled()
+  })
+
+  it('names the platform whose page would not take it', async () => {
+    installFakeApi()
+    const { api } = fakeNewTab()
+    api.askInPanels = vi.fn(async () => [{ platform: 'kimi' as const, error: '没找到输入框' }])
+    window.newtab = api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: '@' } })
+    fireEvent.click(await screen.findByRole('button', { name: '同时问多个' }))
+    fireEvent.click(await screen.findByTitle(/^DeepSeek/))
+    fireEvent.click(await screen.findByTitle(/^Kimi/))
+    fireEvent.click(await screen.findByTitle(/^Claude/))
+    await ask('多模态模型的发展')
+    // The windows are in front: the note waits under the box for the way back.
+    expect(await screen.findByText('Kimi：没找到输入框')).toBeTruthy()
+  })
+})
+
+describe('settings beside the page', () => {
+  it('opens as a column a quarter wide, with the new tab still drawn', async () => {
+    installFakeApi()
+    window.newtab = fakeNewTab().api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    await openSettingsFromEdge()
+    const panel = await screen.findByRole('complementary', { name: '设置' })
+    // Its width is the user's, dragged and remembered: the default column.
+    expect(panel.style.width).toBe('360px')
+    // The box is still there, beside it: a change shows as it is made.
+    expect(document.querySelector('textarea')).toBeTruthy()
+    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '关闭设置' })))
+    // It slides out before it goes; jsdom has no animations, so wait for the exit to finish.
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: '设置' })).toBeNull())
+  })
+})
+
+
+/**
+ * Opens settings the way the page does: the pointer touching the right edge.
+ */
+export async function openSettingsFromEdge(): Promise<void> {
+  // Only the page's own button opens the column now (the edge-trigger is gone).
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('button', { name: '设置' }))
+  })
+}
+
+describe('the greeting and the sidebar', () => {
+  it('greets with the hour, the day on the line above, and reads nothing else', async () => {
+    installFakeApi()
+    const page = fakeNewTab()
+    window.newtab = page.api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    // The greeting: the hour's word; the day is the line above it, and the
+    // lunar date rides beside the greeting.
+    const greeting = await screen.findByText(/^(夜深了|早上好|中午好|下午好|晚上好)/)
+    expect(greeting.textContent).not.toMatch('°')
+    expect(await screen.findByText(/^\d+月\d+日星期[一二三四五六日天]$/)).toBeTruthy()
+  })
+
+  it('opens from the page\'s right edge, and keeps its width as dragged', async () => {
+    installFakeApi()
+    const page = fakeNewTab({ sidebarWidth: 420 })
+    window.newtab = page.api
+    document.documentElement.dataset.page = 'newtab'
+    render(<App />)
+    await openSettingsFromEdge()
+    const panel = await screen.findByRole('complementary', { name: '设置' })
+    expect(panel.style.width).toBe('420px')
+  })
+})

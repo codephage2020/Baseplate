@@ -1,0 +1,25 @@
+# The checks every change shows before it is committed (docs/verification.md,
+# step 1), run again on every push. The browser checks and the real sites
+# stay local: they need a display and, for the real sites, a signed-in Chrome.
+name: check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check:deps
+      - run: npm run build
+      - run: npm run check:size

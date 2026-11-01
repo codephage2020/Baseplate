@@ -1,0 +1,9 @@
+{
+  // WXT's generated config (aliases, chrome types), with the project's own strictness.
+  "extends": "../.wxt/tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": false,
+    "jsx": "react-jsx"
+  },
+  "include": ["../.wxt/wxt.d.ts", "./**/*", "../wxt.config.ts", "../src/ui/env.d.ts"]
+}

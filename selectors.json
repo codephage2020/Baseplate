@@ -1,0 +1,100 @@
+{
+  "revision": 15,
+  "checked": "2026-10-23",
+  "platforms": {
+    "claude": {
+      "composer": "[data-testid=\"chat-input\"]",
+      "send": "[data-testid=\"chat-input-send\"]",
+      "message": "[data-testid=\"user-message\"], [data-testid=\"assistant-message\"]",
+      "user": "[data-testid=\"user-message\"]",
+      "assistantText": ".standard-markdown",
+      "streaming": "[data-is-streaming=\"true\"]",
+      "note": "Signed out redirects to /login; the URL check covers sign-in state.",
+      "menu": "[data-testid=\"model-selector-dropdown\"]",
+      "model": "[role=\"menuitemradio\"]",
+      "effortMenu": "[role=\"menuitem\"][aria-haspopup=\"menu\"]",
+      "effortMenuLabel": "努力程度",
+      "effort": "[role=\"menuitemradio\"]",
+      "fileInput": "[data-testid=\"file-upload\"]"
+    },
+    "deepseek": {
+      "composer": "textarea[name=\"search\"]",
+      "send": "div[role=\"button\"].ds-button--primary.ds-button--circle",
+      "message": ".ds-message",
+      "user": ".ds-message:not(:has(.ds-markdown, .ds-think-content))",
+      "userText": ".ds-collapsible-text",
+      "assistantText": ".ds-assistant-message-main-content",
+      "note": "Signed out redirects to /sign_in; the URL check covers sign-in state.",
+      "thinkingToggle": ".ds-toggle-button",
+      "thinkingLabel": "深度思考",
+      "thinkingOn": "[aria-pressed=\"true\"], .ds-toggle-button--selected",
+      "fileInput": "input[type=\"file\"]"
+    },
+    "kimi": {
+      "composer": ".chat-input-editor[contenteditable=\"true\"]",
+      "send": ".send-button-container",
+      "message": ".chat-content-item",
+      "user": ".chat-content-item-user",
+      "userText": ".segment-content-box",
+      "assistantText": ".markdown-container:not(.toolcall-content-text)",
+      "loggedIn": "[data-testid=\"sidebar-user-menu-trigger\"]",
+      "menu": "[data-testid=\"model-select-trigger\"]",
+      "model": "[data-testid=\"model-option\"]",
+      "modelName": ".name",
+      "effortMenu": "[data-testid=\"model-effort-item\"]",
+      "effort": "[data-testid=\"model-effort-option\"]",
+      "fileInput": "input.hidden-input[type=\"file\"]",
+      "uploading": ".chat-editor-attachment-area :is(.file-card-container, .image-thumbnail):not(.success)",
+      "attached": ".chat-editor-attachment-area :is(.file-card-container, .image-thumbnail).success",
+      "attachmentRemove": ".chat-editor-attachment-area :is(.image-delete-container, .file-card-delete)"
+    },
+    "chatgpt": {
+      "composer": "textarea[name=\"prompt\"], [contenteditable=\"true\"][data-composer-markdown]",
+      "send": "button[type=\"submit\"]",
+      "message": "[data-user-message-bubble], [data-markdown-text-style=\"assistant-message\"]",
+      "user": "[data-user-message-bubble]",
+      "loggedOut": "[data-login-button], [data-mobile-auth-entry-action=\"login\"]",
+      "note": "Signed out the composer is a textarea; signed in, a contenteditable editor.",
+      "thinkingToggle": "button[aria-pressed]",
+      "thinkingLabel": "思考",
+      "thinkingOn": "[aria-pressed=\"true\"]",
+      "fileInput": "input[type=\"file\"]:not([accept*=\"image\"])",
+      "uploading": "form [role=\"progressbar\"]",
+      "attachmentRemove": "form button[aria-label^=\"移除\"]",
+      "stop": "button[data-testid=\"stop-button\"]"
+    },
+    "doubao": {
+      "composer": "[data-testid=\"chat_input_input\"] [contenteditable=\"true\"]",
+      "send": "[data-testid=\"chat_input_send_button\"]",
+      "stop": "[data-testid=\"chat_input_local_break_button\"]",
+      "message": "[class*=\"sendMessage-\"], [class*=\"receiveMessage-\"]",
+      "user": "[class*=\"sendMessage-\"]",
+      "assistantText": "[data-testid=\"message_text_content\"], .flow-markdown-body, [class*=\"markdownContent-\"]",
+      "loggedIn": "[data-testid=\"chat_header_avatar_button\"]",
+      "loggedOut": "[data-testid=\"to_login_button\"]",
+      "fileInput": "input[type=\"file\"]",
+      "note": "Checked signed in (2026-10-23): a reply's text is its message_text_content (the questions suggested under the latest reply are outside it), and list links are the conversation_ anchors. A row's own button archives; deleting is in the open chat's header menu (删除, then 删除). Message classes are the site's current module names; a redesign reaches them through revision fallback."
+    },
+    "tongyi": {
+      "composer": "[data-slate-editor=\"true\"][contenteditable=\"true\"]",
+      "send": "button[aria-label=\"发送消息\"]",
+      "stop": "button[aria-label*=\"停止\"]",
+      "message": ".chat-question-wrap, .chat-answers-card-wrap",
+      "user": ".chat-question-wrap",
+      "assistantText": ".chat-answers-card-wrap [class*=\"markdown-content-\"], .chat-answers-card-wrap .qk-markdown",
+      "loggedIn": "button[aria-haspopup=\"menu\"] > img",
+      "fileInput": "input[type=\"file\"]",
+      "note": "Checked signed in (2026-10-23): the Slate composer, round wrappers, the session rows, and the account menu's avatar as the sign-in marker, and the row menu's 删除此对话, confirmed with 确定. Conversation addresses are /chat/<session>."
+    },
+    "yuanbao": {
+      "composer": ".ql-editor[contenteditable=\"true\"]",
+      "send": "#yuanbao-send-btn",
+      "pageLoading": ".yb-recent-conv-list--loading",
+      "message": ".agent-chat__list__item",
+      "user": ".agent-chat__list__item--human",
+      "assistantText": ".agent-chat__bubble__content",
+      "fileInput": "input[type=\"file\"]",
+      "note": "Checked signed in (2026-10-23): Quill composer, #yuanbao-send-btn and the chat list item classes. The composer shows before the page has made its conversation, and a message sent then is lost; the list stops loading once it has. The row menu and its confirmation (确认删除) are TDesign popups with no roles."
+    }
+  }
+}
