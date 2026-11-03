@@ -149,7 +149,7 @@ describe('the platforms\' marks', () => {
     fireEvent.click(screen.getByTitle(/^DeepSeek/))
     await waitFor(() => expect(marks()).toEqual({ left: '', right: 'deepseek', over: [] }))
     showPlatforms()
-    fireEvent.click(screen.getByRole('button', { name: '同时问多个' }))
+    fireEvent.click(screen.getByRole('button', { name: '多家' }))
     fireEvent.click(screen.getByTitle(/^Kimi/))
     await waitFor(() => expect(marks()).toEqual({ left: 'kimi', right: 'deepseek', over: [] }))
     fireEvent.click(screen.getByTitle(/^Claude/))
@@ -768,7 +768,7 @@ describe('asking the platforms', () => {
     document.documentElement.dataset.page = 'newtab'
     render(<App />)
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: '@' } })
-    fireEvent.click(await screen.findByRole('button', { name: '同时问多个' }))
+    fireEvent.click(await screen.findByRole('button', { name: '多家' }))
     fireEvent.click(await screen.findByTitle(/^DeepSeek/))
     fireEvent.click(await screen.findByTitle(/^Kimi/))
     fireEvent.click(await screen.findByTitle(/^Claude/))
@@ -788,7 +788,7 @@ describe('asking the platforms', () => {
     document.documentElement.dataset.page = 'newtab'
     render(<App />)
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: '@' } })
-    fireEvent.click(await screen.findByRole('button', { name: '同时问多个' }))
+    fireEvent.click(await screen.findByRole('button', { name: '多家' }))
     fireEvent.click(await screen.findByTitle(/^DeepSeek/))
     fireEvent.click(await screen.findByTitle(/^Kimi/))
     fireEvent.click(await screen.findByTitle(/^Claude/))

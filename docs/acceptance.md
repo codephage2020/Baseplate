@@ -39,7 +39,7 @@ Run each row on Claude, DeepSeek, Kimi, ChatGPT, 豆包, 千问 and 元宝.
 | S2 | While S1 answers, look at the new tab and the other tabs | The new tab is still there; Baseplate shows no answer of its own anywhere |
 | S3 | Pick a model / thinking strength before asking (one platform) | The site's own menu shows that choice on the chat |
 | S4 | Attach an image and a text file, ask about them | The site received both; the answer mentions them |
-| S5 | Open the platform panel (the mark in the box), turn on 同时问多个, pick a second platform | One real window per platform, tiled over the screen, each on its new chat with the question typed and sent; no iframe |
+| S5 | Turn the box's 一家 / 多家 switch to 多家 (the platform panel opens), pick a second platform | One real window per platform, tiled over the screen, each on its new chat with the question typed and sent; no iframe |
 | S6 | Ask the same platforms again | The same windows come back, on their new chats; one you closed is made again |
 | S7 | On a site's own answer, click a 「换一家问」 target | The other platform's page comes to the front and asks the same question there |
 | S8 | Sign out of the site, ask it from the new tab | The site's own sign-in page is what comes to the front; Baseplate says why it could not ask if the page refuses |

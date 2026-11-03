@@ -231,6 +231,14 @@ the box was aimed at an AI platform, so a box left aimed at a search engine
 from wherever the user may want it, and turning it on sets the aim it needs.
 Seen 1: asking several platforms.
 
+**A switch for the box's own behaviour belongs on the box.** 同时问多个 sat in
+the foot of the platform panel — under the seven AI platforms and the thirty
+site searches, past the fold of a panel that scrolls. Every part worked and
+nobody found it: the owner, told to type `@` and scroll, said it was too
+hidden. The panel is for picking *which*; *one or several* is the box's own
+choice and shows on the box, 一家 / 多家, a click away from the first paint.
+A control's position says how often it is meant to be used.
+
 **A callback built in render undoes what it reports.** The box hands its picks
 back through `setPicks`, and an effect re-reads them whenever the function
 that reads them changes: built inline in `NewTabShell`, a new function each

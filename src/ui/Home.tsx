@@ -1,4 +1,4 @@
-import { ArrowRight, Bookmark, Check, Globe, History, PanelsTopLeft, Pin, Plus, Search, Terminal } from 'lucide-react'
+import { ArrowRight, Bookmark, Check, Globe, History, PanelsTopLeft, Pin, Search, Terminal } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Attachment, ChatChoices, ChatOptions } from '../shared/ipc'
@@ -29,9 +29,9 @@ import { urlOf, type EngineSuggestions, type LayoutId, type OpenTab, type Places
 import { commandArgument, type BoxCommand } from '../shared/commands'
 import { wantsReadings, type Readings } from '../shared/pinyin'
 import { ChatExtras, readFiles } from './ChatExtras'
+import { Choice } from './settings/Choice'
 import { Composer, type ComposerHandle } from './Composer'
 import { Kbd } from './Kbd'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PlatformMark } from './PlatformMark'
 import { useIconPresence } from './newtab/useIconPresence'
@@ -389,16 +389,20 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     if (!multi) return setPicked([id])
     setPicked((p) => (p.includes(id) ? (p.length > 1 ? p.filter((x) => x !== id) : p) : [...p, id]))
   }
-  const toggleMulti = () => {
-    if (multi) {
+  const setMultiMode = (on: boolean) => {
+    if (on === multi) return
+    if (!on) {
+      const one = picked.slice(0, 1)
       setMulti(false)
-      setPicked((p) => p.slice(0, 1))
+      setPicked(one)
+      store(LAST_PICK, JSON.stringify(one))
       return
     }
     setMulti(true)
-    // The several platforms are the box's own aim: from a site or an engine
-    // (where the last target may have left it) asking them is one click, not
-    // a click on each before the others can be picked.
+    store(LAST_PICK, JSON.stringify(picked))
+    // Several platforms are the box's own aim: from a site or an engine (where
+    // the last target may have left it) asking them is one click, and the list
+    // opens so the several can be picked.
     if (currentTarget?.kind !== 'ai') {
       const first = picked.find((id) => usable.some((p) => p.id === id)) ?? usable[0]?.id
       if (first) {
@@ -406,6 +410,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
         store(LAST_TARGET, `ai:${first}`)
       }
     }
+    setChoosing(true)
   }
 
   const [choosing, setChoosing] = useState(false)
@@ -751,6 +756,18 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           ? `在 ${currentTarget.name} 搜索，或输入网址`
           : `${web ? `问 ${multi ? names.join('、') : currentTarget.name}，或输入网址` : `问 ${multi ? names.join('、') : currentTarget.name}`}`
   const sendLabel = atQuery !== null ? undefined : address ? '前往' : scope || currentTarget?.kind === 'site' ? '站内搜' : currentTarget?.kind === 'engine' ? '搜索' : '提问'
+  // One platform or several, on the box itself: the switch the page is asked
+  // for most often is not a thing to find in a panel's foot.
+  const modeSwitch = usable.length > 1 && (
+    <span className="shrink-0 self-center">
+      <Choice
+        label="问几家"
+        value={multi ? 'many' : 'one'}
+        options={[{ id: 'one', label: '一家' }, { id: 'many', label: '多家' }]}
+        onValueChange={(value) => setMultiMode(value === 'many')}
+      />
+    </span>
+  )
 
   const box = (
     <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
@@ -768,7 +785,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           }}
           onKey={onKey}
           sendLabel={sendLabel}
-          leading={scope && (
+          leading={scope ? (
             // A pinned scope sits left of the text, on the input's own line:
             // a small mark and a way out — the scope's own mark for a site
             // (its target's, at a glance), plain words for the browser's own
@@ -790,6 +807,8 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
               })()}
               <button type="button" className="text-muted-foreground hover:text-foreground" aria-label="取消搜索范围" onClick={() => setScope(null)}>×</button>
             </span>
+          ) : (
+            modeSwitch
           )}
           onSend={() => enter(highlight, false)}
           onSendAlt={web ? () => web.search(query) : undefined}
@@ -903,11 +922,6 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
               })}
               {atQuery !== null && atMatches.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">没有叫这个名字的平台</p>}
               <div className="mt-1 flex flex-wrap items-center gap-1 border-t px-1 pt-1.5 text-xs text-muted-foreground">
-                {usable.length > 1 && (
-                  <Button variant="ghost" size="sm" aria-pressed={multi} onClick={toggleMulti}>
-                    <Plus />{multi ? '只问一个' : '同时问多个'}
-                  </Button>
-                )}
                 <span className="ml-auto flex flex-wrap items-center gap-1 pr-1"><Kbd>@</Kbd> 过滤 <Kbd>↑↓</Kbd> 选择 <Kbd>Esc</Kbd> 关闭</span>
               </div>
             </motion.div>

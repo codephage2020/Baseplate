@@ -15,7 +15,7 @@ const show = () => {
 }
 const many = () => {
   show()
-  fireEvent.click(screen.getByRole('button', { name: '同时问多个' }))
+  fireEvent.click(screen.getByRole('button', { name: '多家' }))
 }
 const pick = (name: string) => {
   show()
@@ -64,6 +64,20 @@ describe('Home', () => {
     expect(aimed()).toBe('问 Claude、Kimi')
   })
 
+  it('carries the one-or-several switch on the box, before any panel is opened', () => {
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} />)
+    // The choice the page exists for is on the box itself: nothing typed, no
+    // panel open, both states in sight.
+    expect(screen.getByRole('group', { name: '问几家' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '一家' }).getAttribute('aria-pressed')).toBe('true')
+    const many = screen.getByRole('button', { name: '多家' })
+    expect(many.getAttribute('aria-pressed')).toBe('false')
+    // Turning it to several opens the platforms to pick among them.
+    expect(screen.queryByRole('listbox', { name: '选择平台' })).toBeNull()
+    fireEvent.click(many)
+    expect(screen.getByRole('listbox', { name: '选择平台' })).toBeTruthy()
+  })
+
   it('keeps the several platforms when the box\'s own first row is taken', async () => {
     const onStart = vi.fn()
     render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={onStart} web={{ open: vi.fn(), search: vi.fn() }} />)
@@ -88,14 +102,14 @@ describe('Home', () => {
     expect(aimed()).toBe('问 Claude、Kimi，或输入网址')
   })
 
-  it('offers 同时问多个 from a search target too, and aims at the platforms', () => {
+  it('offers 多家 from a search target too, and aims at the platforms', () => {
     localStorage.setItem('baseplate.lastTarget', 'engine:google')
     render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} web={{ open: vi.fn(), search: vi.fn() }} />)
     expect(aimed()).toBe('用 Google 搜索，或输入网址')
     many()
     // Several platforms are the box's aim now, not a mode on top of a search.
     expect(aimed()).toBe('问 Claude，或输入网址')
-    expect(screen.getByRole('button', { name: '只问一个' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '多家' }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(pick('Kimi'))
     expect(aimed()).toBe('问 Claude、Kimi，或输入网址')
   })

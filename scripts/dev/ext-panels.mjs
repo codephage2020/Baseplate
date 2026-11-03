@@ -113,16 +113,12 @@ try {
   page.on('pageerror', (e) => errors.push(`newtab: ${e.message}`))
   await page.goto(`chrome-extension://${id}/newtab.html?focus`)
 
-  /** The box's panel open, naming several platforms at once. */
+  /** Several platforms at once, through the box's own switch: it opens the
+      panel, where the platforms to ask are picked. */
   const openBox = async () => {
     await page.bringToFront()
-    if ((await page.getByRole('listbox', { name: '选择平台' }).count()) === 0) {
-      await page.locator('textarea').fill('@')
-    }
-    // The panel's foot shows one button or the other for the mode it is in.
-    if ((await page.getByRole('button', { name: '只问一个' }).count()) === 0) {
-      await page.getByRole('button', { name: '同时问多个' }).click()
-    }
+    const many = page.getByRole('button', { name: '多家' })
+    if ((await many.getAttribute('aria-pressed')) !== 'true') await many.click()
   }
   /** The panel put away, the platforms it named kept. */
   const closeBox = async () => {

@@ -197,20 +197,23 @@ that folder unpacked in Chrome.
   answers to a Han word too (`/设置`), the rows are the only rows (no pages,
   no engine's suggestions), and nothing is sent anywhere: an unknown `/…`
   and a refusal both end in Enter doing nothing. Whom a question goes to is
-  one mark in the box, not a row of them: `@` opens the platforms as a panel
-  (Enter takes the first match and leaves the box empty for the question), and
-  ⇧Tab walks them round — Tab keeps its prefix. Asked of several platforms
-  (同时问多个), the panel's foot offers the switch whatever the box is aimed
-  at, and turning it on makes the platforms the aim — from a site or an
-  engine, the first chosen platform's page is where the question goes; the box
-  shows a row per platform with its own model and
-  thinking strength; each row is there from the first moment and fills in as
-  its platform answers, and a platform with nothing to choose loses its row.
-  The first row under the box is the box's own — it names every platform the
-  question reaches, and taking it asks them all: only a row naming another
+  not a row of buttons: the box carries the switch between one platform and
+  several (一家 / 多家, on the box itself, so the thing the page exists for is
+  not found in a panel's foot), and the platforms are a popover under it — `@`
+  opens it narrowed by the word after it (Enter takes the first match and
+  leaves the box empty for the question), turning the switch to 多家 opens it
+  for the picking, and ⇧Tab walks them round — Tab keeps its prefix. Turning
+  the switch to 多家 makes the platforms the aim; from a site or an engine the
+  first chosen platform takes it, and the panel opens to pick the rest. Asked
+  of several platforms, the box shows a row per platform with its own model
+  and thinking strength; each row is there from the first moment and fills in
+  as its platform answers, and a platform with nothing to choose loses its
+  row. The first row under the box is the box's own — it names every platform
+  the question reaches, and taking it asks them all: only a row naming another
   target re-aims. A pinned site scope takes Enter away from the platform (it
-  searches the site), so the platform's strip folds while one is pinned: no
-  model or strength to pick, no files to attach, back when the pin is gone.
+  searches the site), so the box's switch and the platform's strip fold while
+  one is pinned: no model or strength to pick, no files to attach, back when
+  the pin is gone.
 - **The clock.** [`newtab/Clock.tsx`](../src/ui/newtab/Clock.tsx) reads the
   prefs in [`clock.ts`](../src/shared/clock.ts): 24 hours (with a leading
   zero) or 12 (with 上午/下午), seconds or not (ticking every second when

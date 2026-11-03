@@ -51,7 +51,7 @@ it('keeps the water clear of every line of text, not only of the marks', async (
           ? 'greeting'
           : text.includes('回车问 AI')
             ? 'hint'
-            : text.includes('同时问多个')
+            : text.includes('多家')
               ? 'label'
               : text.trim()
                 ? 'site'

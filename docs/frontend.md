@@ -126,10 +126,12 @@ settings row, a list with a heading and a half-width box are all `Panel`
 [`Confirm`](../src/ui/Confirm.tsx). A second shape of any of these is a bug.
 
 The platforms a question can go to are not a row of buttons: the box carries
-one mark — the platform the question would go to — and the rest are a popover
-under it ([`Home.tsx`](../src/ui/Home.tsx)), opened by the mark, by `@`, or
-walked with ⇧Tab. A chooser that stands on the page when nothing is being
-chosen is the tiled row this replaced.
+one switch — 一家 / 多家, the choice the page is for — and the platforms
+themselves are a popover under it ([`Home.tsx`](../src/ui/Home.tsx)), opened by
+`@`, by turning the switch to 多家, or walked with ⇧Tab. A chooser that stands
+on the page when nothing is being chosen is the tiled row this replaced; a
+switch for the box's own behaviour belongs on the box, not in a panel's
+foot.
 
 The page's measure is `--measure` (760px) and its gutter `--gutter` (24px),
 read as `.page-measure` (centred) or `.page-column` (from its parent's edge,
