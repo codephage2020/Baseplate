@@ -197,16 +197,20 @@ that folder unpacked in Chrome.
   answers to a Han word too (`/设置`), the rows are the only rows (no pages,
   no engine's suggestions), and nothing is sent anywhere: an unknown `/…`
   and a refusal both end in Enter doing nothing. Whom a question goes to is
-  one mark in the box, not a row of them: clicking it opens the platforms as
-  a panel, `@` opens the same panel narrowed by the word after it (Enter
-  takes the first match and leaves the box empty for the question), and
+  one mark in the box, not a row of them: `@` opens the platforms as a panel
+  (Enter takes the first match and leaves the box empty for the question), and
   ⇧Tab walks them round — Tab keeps its prefix. Asked of several platforms
-  (同时问多个), the box shows a row per platform with its own model and
+  (同时问多个), the panel's foot offers the switch whatever the box is aimed
+  at, and turning it on makes the platforms the aim — from a site or an
+  engine, the first chosen platform's page is where the question goes; the box
+  shows a row per platform with its own model and
   thinking strength; each row is there from the first moment and fills in as
   its platform answers, and a platform with nothing to choose loses its row.
-  A pinned site scope takes Enter away from the platform (it searches the
-  site), so the platform's strip folds while one is pinned: no model or
-  strength to pick, no files to attach, back when the pin is gone.
+  The first row under the box is the box's own — it names every platform the
+  question reaches, and taking it asks them all: only a row naming another
+  target re-aims. A pinned site scope takes Enter away from the platform (it
+  searches the site), so the platform's strip folds while one is pinned: no
+  model or strength to pick, no files to attach, back when the pin is gone.
 - **The clock.** [`newtab/Clock.tsx`](../src/ui/newtab/Clock.tsx) reads the
   prefs in [`clock.ts`](../src/shared/clock.ts): 24 hours (with a leading
   zero) or 12 (with 上午/下午), seconds or not (ticking every second when

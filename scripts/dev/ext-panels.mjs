@@ -167,7 +167,11 @@ try {
   if (context.pages().some((p) => p.url().includes('/chat.html'))) errors.push('an answer page opened')
 
   // Asked again, the same windows are reused and re-tiled, not multiplied.
-  await askAll('第二个问题')
+  // This time through the box's own first row — the row that names the
+  // platforms asked — which must ask them all, not quietly keep one.
+  await page.bringToFront()
+  await page.locator('textarea').fill('第二个问题')
+  await page.getByRole('listbox', { name: '输入建议' }).getByRole('option').first().click()
   if (!(await until(reached('第二个问题')))) errors.push('the second question did not reach a panel')
   const second = await panels()
   if (second.length !== 2) errors.push(`the second question made ${second.length} windows, not 2`)

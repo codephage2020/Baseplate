@@ -326,6 +326,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   useEffect(() => setMulti(picked.length > 1), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const chosen = picked.filter((id) => usable.some((p) => p.id === id))
+  const names = platforms.filter((p) => chosen.includes(p.id)).map((p) => p.name)
   const [choices, setChoices] = useState<Partial<Record<PlatformId, ChatChoices>>>({})
   const readChoices = (id: PlatformId, model?: string) =>
     void window.baseplate.chatChoices(id, model).catch(() => UNREAD).then((c) => setChoices((s) => ({ ...s, [id]: c })))
@@ -389,8 +390,22 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     setPicked((p) => (p.includes(id) ? (p.length > 1 ? p.filter((x) => x !== id) : p) : [...p, id]))
   }
   const toggleMulti = () => {
-    setMulti((m) => !m)
-    if (multi) setPicked((p) => p.slice(0, 1))
+    if (multi) {
+      setMulti(false)
+      setPicked((p) => p.slice(0, 1))
+      return
+    }
+    setMulti(true)
+    // The several platforms are the box's own aim: from a site or an engine
+    // (where the last target may have left it) asking them is one click, not
+    // a click on each before the others can be picked.
+    if (currentTarget?.kind !== 'ai') {
+      const first = picked.find((id) => usable.some((p) => p.id === id)) ?? usable[0]?.id
+      if (first) {
+        setTargetId(`ai:${first}`)
+        store(LAST_TARGET, `ai:${first}`)
+      }
+    }
   }
 
   const [choosing, setChoosing] = useState(false)
@@ -527,7 +542,13 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     ...(primary.type !== 'none' && currentTarget && !localOnly ? [{
       id: 'main-action',
       title: address ?? query,
-      detail: address ? '打开网址' : primary.type === 'command' || primary.type === 'layout' ? '页面命令' : currentTarget.name,
+      detail: address
+        ? '打开网址'
+        : primary.type === 'command' || primary.type === 'layout'
+          ? '页面命令'
+          : primary.type === 'ask' && multi
+            ? names.join('、')
+            : currentTarget.name,
       action: primary,
       target: primary.type === 'ask' ? currentTarget : undefined,
     }] : []),
@@ -582,6 +603,10 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       setPicks((before) => recordPick(before, query, entry.source!.row.url))
     }
     if (entry?.target) {
+      // The row the box itself puts first asks what the box is aimed at: the
+      // several platforms when several are chosen. Taking it must not turn
+      // them back into one — only a row naming another target re-aims.
+      if (entry.id === 'main-action') return run(primary)
       setTargetId(entry.target.id)
       rememberTarget(entry.target.id)
       setMulti(false)
@@ -702,7 +727,6 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     }
   }, [pickerShown])
 
-  const names = platforms.filter((p) => chosen.includes(p.id)).map((p) => p.name)
   const places = web ? LAYOUT_PLACES[layout] : LAYOUT_PLACES.center
   const heading = typeof header === 'function' ? header(chosen, siteMark) : (header ?? <h1 className="mb-5 text-base font-semibold tracking-tight">有什么可以帮你？</h1>)
   const headerShown = header !== undefined
@@ -879,7 +903,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
               })}
               {atQuery !== null && atMatches.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">没有叫这个名字的平台</p>}
               <div className="mt-1 flex flex-wrap items-center gap-1 border-t px-1 pt-1.5 text-xs text-muted-foreground">
-                {currentTarget.kind === 'ai' && usable.length > 1 && (
+                {usable.length > 1 && (
                   <Button variant="ghost" size="sm" aria-pressed={multi} onClick={toggleMulti}>
                     <Plus />{multi ? '只问一个' : '同时问多个'}
                   </Button>

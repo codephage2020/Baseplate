@@ -64,6 +64,42 @@ describe('Home', () => {
     expect(aimed()).toBe('问 Claude、Kimi')
   })
 
+  it('keeps the several platforms when the box\'s own first row is taken', async () => {
+    const onStart = vi.fn()
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={onStart} web={{ open: vi.fn(), search: vi.fn() }} />)
+    many()
+    fireEvent.click(pick('Kimi'))
+    // The panel put away, the platforms it named kept; the rows come back.
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: '选择平台' })).toBeNull())
+    type('比较一下')
+    // The first row is the box's own: it says whom the question reaches, and
+    // taking it asks all of them rather than turning back into one.
+    const first = screen.getAllByRole('option')[0]
+    expect(first.textContent).toContain('Claude、Kimi')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      fireEvent.click(first)
+      act(() => vi.advanceTimersByTime(900))
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(onStart).toHaveBeenCalledWith(['claude', 'kimi'], '比较一下', {})
+    expect(aimed()).toBe('问 Claude、Kimi，或输入网址')
+  })
+
+  it('offers 同时问多个 from a search target too, and aims at the platforms', () => {
+    localStorage.setItem('baseplate.lastTarget', 'engine:google')
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} web={{ open: vi.fn(), search: vi.fn() }} />)
+    expect(aimed()).toBe('用 Google 搜索，或输入网址')
+    many()
+    // Several platforms are the box's aim now, not a mode on top of a search.
+    expect(aimed()).toBe('问 Claude，或输入网址')
+    expect(screen.getByRole('button', { name: '只问一个' })).toBeTruthy()
+    fireEvent.click(pick('Kimi'))
+    expect(aimed()).toBe('问 Claude、Kimi，或输入网址')
+  })
+
   it('shows each asked platform\'s pickers as its choices arrive, slow ones included', async () => {
     // A site's choices take as long as its page does (Kimi's half a minute): the
     // row says what it is waiting for, and is there from the start, at the height

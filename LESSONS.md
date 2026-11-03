@@ -219,6 +219,18 @@ when two ended at once, and the sign-ins and site values.
 
 ## The new tab's look
 
+**A row that repeats the box's action must not re-aim the box.** The box's
+first suggestion row is the question going where the box is aimed; it carried
+the current target, and taking it also did what a *cross* row does — re-aim
+and keep one platform — so after one multi-platform question the box silently
+asked a single platform from then on, and clicking the top row sent only one.
+A row that names another target re-aims; the box's own row only asks, and says
+whom. The same report: the switch to several platforms was drawn only while
+the box was aimed at an AI platform, so a box left aimed at a search engine
+(a remembered target) could not reach it at all; a mode's switch is offered
+from wherever the user may want it, and turning it on sets the aim it needs.
+Seen 1: asking several platforms.
+
 **A callback built in render undoes what it reports.** The box hands its picks
 back through `setPicks`, and an effect re-reads them whenever the function
 that reads them changes: built inline in `NewTabShell`, a new function each
