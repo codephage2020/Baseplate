@@ -172,6 +172,10 @@ function Tiles(props: {
       if (e.button === 0) down.current = { x: e.clientX, y: e.clientY }
     }
     const refuse = (e: MouseEvent) => {
+      // Enter on the focused tile synthesizes a click with detail 0 and no
+      // pointer behind it: never a drag coming back up, and never the click
+      // that owns the pending pointerdown (the next real press does).
+      if (e.detail === 0) return
       const from = down.current
       down.current = null
       if (!from) return
