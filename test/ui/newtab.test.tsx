@@ -678,11 +678,16 @@ describe('the new tab sites', () => {
     // dnd-kit stops the click of a drag it took, but only by propagation: the
     // link's default — opening — still runs, so the row itself refuses a click
     // that lands far from where its pointer went down (a drag coming back up).
+    // (A pointer's click says `detail` 1; a keyboard's has none.)
     fireEvent.pointerDown(tile, { button: 0, clientX: 100, clientY: 100 })
-    expect(fireEvent.click(tile, { clientX: 240, clientY: 100 })).toBe(false)
+    expect(fireEvent.click(tile, { detail: 1, clientX: 240, clientY: 100 })).toBe(false)
     // A plain click, barely moved, is not a drag: it opens.
     fireEvent.pointerDown(tile, { button: 0, clientX: 100, clientY: 100 })
-    expect(fireEvent.click(tile, { clientX: 103, clientY: 101 })).toBe(true)
+    expect(fireEvent.click(tile, { detail: 1, clientX: 103, clientY: 101 })).toBe(true)
+    // Enter on the focused tile is a click with no pointer at all (detail 0):
+    // it is never a drag coming back up, however far from the last press it is.
+    fireEvent.pointerDown(tile, { button: 0, clientX: 100, clientY: 100 })
+    expect(fireEvent.click(tile, { detail: 0, clientX: 240, clientY: 100 })).toBe(true)
   })
 
   it('a drag rearranges the sites the user arranged, and takes a built-in one into them', async () => {
