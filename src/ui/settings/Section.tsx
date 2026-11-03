@@ -35,18 +35,18 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   )
 }
 
-/** A setting that is only ever on or off: its name on the left, one switch on
- *  the right — no checkbox to read, no second control to look for. */
+/** A setting that is only ever on or off: its name and hint on the left, one
+ *  switch on the right at every width — no checkbox to read, no second
+ *  control to look for. Wide, the label holds the column's 38% and the switch
+ *  sits where the other fields' controls begin. */
 export function SwitchRow({ label, hint, on, onCheckedChange }: { label: string; hint?: ReactNode; on: boolean; onCheckedChange(on: boolean): void }) {
   return (
-    <div className="hairline-t -mt-0.5 pt-2.5 first:border-t-0 first:pt-0 first:mt-0 @[480px]:flex @[480px]:items-start @[480px]:gap-4">
-      <div className="@[480px]:w-[38%] @[480px]:shrink-0">
+    <div className="hairline-t -mt-0.5 flex items-start gap-4 pt-2.5 first:border-t-0 first:pt-0 first:mt-0">
+      <div className="min-w-0 flex-1 @[480px]:w-[38%] @[480px]:shrink-0 @[480px]:grow-0">
         <span className="text-sm">{label}</span>
         {hint && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
       </div>
-      <div className="flex min-w-0 flex-1 items-center">
-        <Switch checked={on} onCheckedChange={(next) => onCheckedChange(next === true)} aria-label={label} />
-      </div>
+      <Switch checked={on} onCheckedChange={(next) => onCheckedChange(next === true)} aria-label={label} />
     </div>
   )
 }
