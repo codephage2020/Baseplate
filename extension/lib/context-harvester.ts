@@ -53,9 +53,15 @@ export async function harvest(pages: ContextPage[]): Promise<ContextBlock[]> {
   return Promise.all(pages.map(async page => {
     const tab = await browser.tabs.get(page.id).catch(() => undefined)
     if (!tab || tab.url !== page.url || !/^https?:\/\//.test(page.url)) throw Error('页面已变化，请重新选择：' + page.title)
-    const block = await browser.scripting.executeScript({ target: { tabId: page.id }, func: extractPage })
-      .then(r => r[0]?.result).catch(() => browser.tabs.sendMessage(page.id, { kind: 'extract-context' }).catch(() => null)) as ContextBlock | null
-    if (!block?.text || block.url !== page.url) throw Error('无法读取，请刷新或移除：' + page.title)
+    // A pre-existing tab may have no content script. Direct injection also
+    // works in that case when the manifest grants access to this origin.
+    const [injected] = await browser.scripting.executeScript({ target: { tabId: page.id }, func: extractPage })
+      .catch(() => [])
+    const block = injected?.result ?? await browser.tabs.sendMessage(page.id, { kind: 'extract-context' }, { frameId: 0 })
+      .catch(() => null) as ContextBlock | null
+    if (!block) throw Error('无法访问 ' + new URL(page.url).hostname + '，请检查扩展的网站访问权限并刷新原标签页后重试')
+    if (block.url !== page.url) throw Error('页面已变化，请重新选择：' + page.title)
+    if (!block.text?.trim()) throw Error('页面暂无可读正文，请等待加载完成后重试：' + page.title)
     return block
   }))
 }

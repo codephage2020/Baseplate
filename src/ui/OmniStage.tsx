@@ -472,7 +472,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     void context.read(pages).then(blocks => {
       const evidence = clip ? [...blocks, { title: '剪贴板', url: '', text: clip }] : blocks
       onStart(asked, contextPrompt(words, evidence), extras)
-    }).catch(e => setError(String(e))).finally(() => setBusy(false))
+    }).catch(e => setError(e instanceof Error ? e.message : String(e))).finally(() => setBusy(false))
   }
   const ask = (target: BoxTarget & { kind: 'ai' }, words: string) => {
     if (!words || chosen.length === 0 || filesRefused || busy) return

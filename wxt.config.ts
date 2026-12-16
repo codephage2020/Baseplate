@@ -42,6 +42,9 @@ export default defineConfig({
       },
     },
     host_permissions: [
+      // GitHub tabs opened before installation have no command-bar listener.
+      // Allow on-demand extraction without reloading a draft issue or review.
+      'https://github.com/*',
       ...SITE_PLATFORMS.map((p) => `${new URL(p.url).origin}/*`),
       // Bing's picture of the day (its JSON and the picture it names), fetched
       // without cookies. A link's picture asks for its host when it is saved.
