@@ -74,7 +74,7 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
   const historyOn = on('history')
 
   return (
-    <div className="mx-auto mt-9 flex max-w-[min(94vw,880px)] flex-col items-center gap-2">
+    <div className="mx-auto mt-7 flex w-full max-w-[880px] flex-col items-center gap-2">
       {on('sites') && (
         <Tiles
           aria="常用网站"
@@ -94,7 +94,7 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
                 render={
                   <button
                     className={cn(
-                      'flex w-full flex-col items-center gap-2 rounded-md px-1.5 pt-3 pb-2.5 text-xs',
+                      'col-span-full mx-auto inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs',
                       'transition-[transform,background-color,color] duration-250 ease-spring',
                       'hover:-translate-y-1 hover:scale-[1.04] hover:bg-glass active:scale-95',
                       onImage ? 'text-over-dim' : 'text-muted-foreground hover:text-foreground',
@@ -104,10 +104,8 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
                   />
                 }
               >
-                <span className={cn('grid place-items-center border border-dashed border-glass-border', RADIUS_CLASS[row.radius])} style={{ width: size.tile, height: size.tile }}>
-                  <Plus className="size-5" />
-                </span>
-                {row.showNames && <span data-over-water="">添加</span>}
+                <Plus className="size-4" />
+                {row.showNames && <span data-over-water="">添加网站</span>}
               </PopoverTrigger>
               <PopoverContent align="center" className="w-[320px]">
                 <AddSite
@@ -207,8 +205,8 @@ function Tiles(props: {
       <SortableContext items={sites.map((site) => site.url)} strategy={rectSortingStrategy}>
         <nav
           aria-label={aria}
-          className="grid justify-center gap-x-2 gap-y-3"
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${Math.max(76, size.tile + 32)}px))` }}
+          className="grid w-full justify-center gap-x-2 gap-y-1"
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${Math.max(76, size.tile + 52)}px))` }}
         >
           {sites.map((site, index) => (
             <SortableTile
@@ -268,15 +266,19 @@ const RADIUS_CLASS: Record<SiteRow['radius'], string> = { sharp: 'rounded-sm', s
 
 /** The icon's ground: bigger than the icon, a quiet surface, as the icon rows of the launcher pages have. */
 function IconGround({ site, size, radius, onImage }: { site: Site; size: (typeof SITE_SIZES)[number]; radius: SiteRow['radius']; onImage: boolean }) {
+  const icon = DEFAULT_SITES.find((item) => item.url === site.url)?.icon
   return (
     <span
       className={cn(
         'grid place-items-center border border-glass-border bg-glass-strong transition-transform duration-250 ease-spring group-hover:scale-[1.08] group-hover:-rotate-4',
+        icon && 'dark:bg-white',
         RADIUS_CLASS[radius],
       )}
       style={{ width: size.tile, height: size.tile }}
     >
-      <Favicon url={site.url} size={size.icon} />
+      {icon ? (
+        <img src={`/sites/${icon}.png`} width={size.icon} height={size.icon} alt="" draggable={false} />
+      ) : <Favicon url={site.url} size={size.icon} />}
     </span>
   )
 }

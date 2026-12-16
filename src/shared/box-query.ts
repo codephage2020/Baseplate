@@ -270,6 +270,7 @@ function commandRow(match: CommandMatch): BoxSuggestion {
  */
 export function suggestionsFor(input: {
   text: string
+  pinnedLocal?: LocalScope['key']
   tabs: readonly OpenTab[]
   sites: readonly Site[]
   hidden: readonly string[]
@@ -288,14 +289,14 @@ export function suggestionsFor(input: {
   const text = input.text.trim()
   if (!text) return []
   // "/" is the box's own verbs, and nothing else: no pages, no engine.
-  const commands = commandsFor(text)
+  const commands = input.pinnedLocal ? [] : commandsFor(text)
   if (commands.length > 0) return commands.slice(0, SUGGESTION_LIMIT).map(commandRow)
-  if (commandText(text) !== null) return []
+  if (!input.pinnedLocal && commandText(text) !== null) return []
   const sources = input.sources ?? BUILTIN_SOURCES
-  const typed = typedScope(text, sources)
+  const typed = input.pinnedLocal ? null : typedScope(text, sources)
   // A local scope lists only its own source, and only the text after the prefix:
   // "bm 潮汐" is the bookmarks that match.
-  const only = typed?.kind === 'local' && typed.rest ? typed.local.key : null
+  const only = input.pinnedLocal ?? (typed?.kind === 'local' && typed.rest ? typed.local.key : null)
   const words = typed?.kind === 'local' ? typed.rest : text
   if (only && !words) return []
   const matches = pageMatcher(words, input.readings)
@@ -336,7 +337,8 @@ export function suggestionsFor(input: {
   // A local scope is the only source: no address, no site, just its own rows.
   const address = only === null ? urlOf(normalizeHostDots(text)) : null
   if (address) {
-    const tab = input.tabs.find((item) => samePage(item.url) === samePage(address))
+    const href = URL.canParse(address) ? new URL(address).href : address
+    const tab = input.tabs.find((item) => item.url === href)
     take(
       {
         id: `url:${address}`,
@@ -433,6 +435,11 @@ export function decideEnter(input: {
 }): BoxAction {
   const text = input.text.trim()
   if (input.alt) return { type: 'search', text }
+  // Local filters never fall through to asking a platform, even while results load.
+  if (input.scope?.local || (!input.scope && typedScope(text, input.sources)?.kind === 'local')) {
+    const result = input.suggestions[input.selected < 0 ? 0 : input.selected]
+    return result ? actionOf(result) : { type: 'none' }
+  }
   // "/…" is the box's verbs: a chosen row runs one, a single match runs itself,
   // and anything else (a half-typed name, an unknown one) does nothing.
   if (commandText(text) !== null) {
@@ -448,11 +455,13 @@ export function decideEnter(input: {
   if (input.scope) {
     const destination = scopeSearch(input.scope, text, input.sources)
     if (destination?.kind === 'site' && text) return { type: 'open', url: destination.url }
-    // A local scope with nothing typed lists nothing to open: the question stands.
     return { type: 'ask' }
   }
   const address = urlOf(normalizeHostDots(text))
-  if (address) return { type: 'open', url: address }
+  if (address) {
+    const existing = input.suggestions.find((row) => row.id === `url:${address}` && row.tabId !== undefined)
+    return existing ? actionOf(existing) : { type: 'open', url: address }
+  }
   return { type: 'ask' }
 }
 

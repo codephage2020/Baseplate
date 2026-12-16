@@ -203,9 +203,12 @@ describe('a local scope', () => {
     expect(decideTab('hist ', null, true)).toEqual({ scope: { key: 'history', name: '历史记录', local: 'history' }, rest: '' })
   })
 
-  it('searches nothing when Enter is pressed with no row: the question stands', () => {
+  it('keeps empty local searches on the page and opens the first local result', () => {
     const scope = { key: 'bookmarks', name: '书签', local: 'bookmarks' as const }
-    expect(decideEnter({ text: '潮汐', scope, selected: -1, suggestions: [], alt: false })).toEqual({ type: 'ask' })
+    expect(decideEnter({ text: '潮汐', scope, selected: -1, suggestions: [], alt: false })).toEqual({ type: 'none' })
+    const suggestions = suggestionsFor({ text: '潮汐', pinnedLocal: scope.local, tabs, sites, hidden: [], bookmarks, history })
+    expect(suggestions.map((item) => item.kind)).toEqual(['bookmark'])
+    expect(decideEnter({ text: '潮汐', scope, selected: -1, suggestions, alt: false })).toEqual({ type: 'open', url: bookmarks[0].url })
     expect(scopeSearch(scope, '潮汐')).toEqual({ kind: 'local', local: 'bookmarks' })
     expect(scopeSearch({ key: 'gh', name: 'GitHub' }, 'x')).toEqual({ kind: 'site', url: 'https://github.com/search?q=x' })
   })

@@ -64,6 +64,18 @@ describe('Home', () => {
     expect(aimed()).toBe('问 Claude、Kimi')
   })
 
+  it('keeps the displayed platform and the recipient together when leaving multi mode', () => {
+    const start = vi.fn()
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={start} />)
+    many()
+    fireEvent.click(pick('Kimi'))
+    fireEvent.click(screen.getByRole('button', { name: '一家' }))
+    expect(aimed()).toBe('问 Claude')
+    type('潮汐')
+    enter()
+    expect(start).toHaveBeenCalledWith(['claude'], '潮汐', {})
+  })
+
   it('carries the one-or-several switch on the box, before any panel is opened', () => {
     render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} />)
     // The choice the page exists for is on the box itself: nothing typed, no
@@ -357,7 +369,9 @@ describe('Home as the browser new tab', () => {
   })
 
   it('folds the model, strength and files strip away while a scope is pinned', async () => {
+    installFakeApi({ choices: { claude: { models: [], efforts: [], files: true, documents: false } } })
     const { web } = setup()
+    await screen.findByTestId('attach-input')
     // Pin the scope the way a person does: Tab on the prefix.
     const box = screen.getByRole('textbox') as HTMLTextAreaElement
     type('gh 潮汐')
@@ -557,21 +571,61 @@ describe('Home: invoked search targets', () => {
     expect(document.activeElement).toBe(box)
   })
 
-  it('shows the transition for 900ms before opening a new tab', () => {
+  it('keeps the draft and focus when the target changes through its mark', () => {
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} />)
+    type('明天的计划')
+    fireEvent.click(screen.getByRole('button', { name: '切换平台，当前Claude' }))
+    fireEvent.click(screen.getByTitle('Kimi'))
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.value).toBe('明天的计划')
+    expect(document.activeElement).toBe(box)
+    expect(aimed()).toContain('Kimi')
+  })
+
+  it('keeps a pinned bookmark search local, even while the next results load', async () => {
+    const web = {
+      open: vi.fn(), search: vi.fn(), suggestions: vi.fn(),
+      places: async () => ({
+        bookmarks: [{ title: '潮汐表', url: 'https://tide.example/' }],
+        history: [{ title: '潮汐历史', url: 'https://other.example/' }],
+      }),
+    }
+    const start = vi.fn()
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={start} web={web} />)
+    type('bm 潮汐')
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
+    expect(await screen.findByRole('option', { name: '潮汐表书签' })).toBeTruthy()
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    enter()
+    expect(web.open).toHaveBeenCalledWith('https://tide.example/', true)
+    type('新关键词')
+    enter()
+    expect(web.open).toHaveBeenCalledTimes(1)
+    expect(start).not.toHaveBeenCalled()
+    expect(web.suggestions).not.toHaveBeenCalled()
+  })
+
+  it('switches to an exact URL and keeps path case significant', async () => {
+    const web = {
+      open: vi.fn(), search: vi.fn(), switchTab: vi.fn(),
+      suggest: async () => ({ tabs: [{ id: 9, title: '潮汐', url: 'https://example.com/Tide' }], sites: [], hidden: [] }),
+    }
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} web={web} />)
+    type('example.com/Tide')
+    await screen.findByRole('button', { name: '切换' })
+    enter()
+    expect(web.switchTab).toHaveBeenCalledWith(9)
+    type('example.com/tide')
+    enter()
+    expect(web.open).toHaveBeenCalledWith('https://example.com/tide', true)
+  })
+
+  it('opens a direct address immediately without a platform transition', () => {
     const web = { open: vi.fn(), search: vi.fn() }
     render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} web={web} />)
     type('example.com')
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    try {
-      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
-      expect(screen.getByRole('dialog', { name: '正在跳转' })).toBeTruthy()
-      expect(web.open).not.toHaveBeenCalled()
-      act(() => vi.advanceTimersByTime(899))
-      expect(web.open).not.toHaveBeenCalled()
-      act(() => vi.advanceTimersByTime(1))
-    } finally {
-      vi.useRealTimers()
-    }
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    expect(screen.queryByRole('dialog', { name: '正在跳转' })).toBeNull()
     expect(web.open).toHaveBeenCalledWith('https://example.com', true)
   })
 })

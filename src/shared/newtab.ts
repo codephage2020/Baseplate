@@ -70,15 +70,15 @@ export const SITE_RADII: { id: SiteRow['radius']; label: string }[] = [
 /** What the sites row starts from: a short list of the everyday ones, the
  *  same in every browser. Not the most visited — those are the history row's
  *  below, and the browser's own count of them is not this row's business. */
-export const DEFAULT_SITES: Site[] = [
-  { title: 'GitHub', url: 'https://github.com/' },
-  { title: '知乎', url: 'https://www.zhihu.com/' },
-  { title: '哔哩哔哩', url: 'https://www.bilibili.com/' },
-  { title: '少数派', url: 'https://sspai.com/' },
-  { title: 'MDN', url: 'https://developer.mozilla.org/' },
-  { title: '掘金', url: 'https://juejin.cn/' },
-  { title: 'V2EX', url: 'https://v2ex.com/' },
-  { title: '淘宝', url: 'https://www.taobao.com/' },
+export const DEFAULT_SITES: (Site & { icon: string })[] = [
+  { title: 'GitHub', url: 'https://github.com/', icon: 'gh' },
+  { title: '知乎', url: 'https://www.zhihu.com/', icon: 'zh' },
+  { title: '哔哩哔哩', url: 'https://www.bilibili.com/', icon: 'bili' },
+  { title: '少数派', url: 'https://sspai.com/', icon: 'sspai' },
+  { title: 'MDN', url: 'https://developer.mozilla.org/', icon: 'mdn' },
+  { title: '掘金', url: 'https://juejin.cn/', icon: 'juejin' },
+  { title: 'V2EX', url: 'https://v2ex.com/', icon: 'v2' },
+  { title: '淘宝', url: 'https://www.taobao.com/', icon: 'tb' },
 ]
 
 /** A saved row, each setting that is missing or broken as made. */

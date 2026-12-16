@@ -1,4 +1,4 @@
-import { ArrowRight, Bookmark, Check, Globe, History, PanelsTopLeft, Pin, Search, Terminal } from 'lucide-react'
+import { ArrowRight, Bookmark, Check, ChevronDown, Globe, History, PanelsTopLeft, Pin, Search, Terminal } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Attachment, ChatChoices, ChatOptions } from '../shared/ipc'
@@ -29,6 +29,7 @@ import { urlOf, type EngineSuggestions, type LayoutId, type OpenTab, type Places
 import { commandArgument, type BoxCommand } from '../shared/commands'
 import { wantsReadings, type Readings } from '../shared/pinyin'
 import { ChatExtras, readFiles } from './ChatExtras'
+import { Button } from './components/ui/button'
 import { Choice } from './settings/Choice'
 import { Composer, type ComposerHandle } from './Composer'
 import { Kbd } from './Kbd'
@@ -72,9 +73,9 @@ export interface NewChat {
 
 const LAST_PICK = 'baseplate.lastPlatforms'
 const LAST_TARGET = 'baseplate.lastTarget'
-const TRANSITION_MS = 900
+const TRANSITION_MS = 240
 const UNREAD: ChatChoices = { models: [], efforts: [], files: false, documents: false }
-const rowId = (id: string): string => `row-${id.replace(/[^a-zA-Z0-9_-]+/g, '-')}`
+const rowId = (id: string): string => `row-${encodeURIComponent(id)}`
 
 function rememberedPick(): PlatformId[] {
   try {
@@ -154,7 +155,7 @@ function SiteMark({ target, size }: { target: Exclude<BoxTarget, { kind: 'ai' }>
   if (broken || presence !== 'yes') return <>{target.name.slice(0, 1)}</>
   return (
     <img
-      className="size-full object-contain"
+      className="size-full object-contain dark:bg-white"
       src={src}
       alt=""
       width={size}
@@ -220,7 +221,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   const usable = platforms
   const [text, setText] = useState(draft)
   const [scope, setScope] = useState<SearchScope | null>(null)
-  const [selected, setSelected] = useState(-1)
+  const [selected, setSelected] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(false)
   const [found, setFound] = useState<{ tabs: OpenTab[]; sites: Site[]; hidden: string[] }>({ tabs: [], sites: [], hidden: [] })
   const [multi, setMulti] = useState(false)
@@ -298,16 +299,18 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     // The target list settles once custom search sources arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sources, usable])
-  const [pages, setPages] = useState<Places>({ bookmarks: [], history: [] })
+  const [pageResult, setPages] = useState<{ query: string; pages: Places } | null>(null)
   const placesOf = web?.places
   const localWords = web && !scope ? typedScope(text, sources) : null
+  const localFilter = scope?.local ?? (localWords?.kind === 'local' ? localWords.local.key : undefined)
   const placesQuery = localWords?.kind === 'local' ? localWords.rest : query
+  const pages = pageResult?.query === placesQuery ? pageResult.pages : undefined
   useEffect(() => {
-    if (!placesOf || !placesQuery) return setPages({ bookmarks: [], history: [] })
+    if (!placesOf || !placesQuery) return setPages(null)
     let current = true
     void placesOf(placesQuery).then(
-      (found) => current && setPages(found),
-      () => current && setPages({ bookmarks: [], history: [] }),
+      (found) => current && setPages({ query: placesQuery, pages: found }),
+      () => current && setPages({ query: placesQuery, pages: { bookmarks: [], history: [] } }),
     )
     return () => void (current = false)
   }, [placesOf, placesQuery])
@@ -347,7 +350,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   const [files, setFiles] = useState<Attachment[]>([])
   const [engine, setEngine] = useState<EngineSuggestions>({ engine: '', queries: [] })
   const suggestionsOf = web?.suggestions
-  const askEngine = !!suggestionsOf && !scope && files.length === 0 && suggestable(query)
+  const askEngine = !!suggestionsOf && !scope && !localFilter && !query.startsWith('@') && !/[\r\n]/.test(query) && files.length === 0 && suggestable(query)
   useEffect(() => {
     if (!suggestionsOf || !askEngine) return setEngine({ engine: '', queries: [] })
     const stop = new AbortController()
@@ -392,7 +395,13 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   const setMultiMode = (on: boolean) => {
     if (on === multi) return
     if (!on) {
-      const one = picked.slice(0, 1)
+      const one = chosen.slice(0, 1)
+      if (one.length) {
+        setTargetId(`ai:${one[0]}`)
+        store(LAST_TARGET, `ai:${one[0]}`)
+      }
+      setChoosing(false)
+      composer.current?.focus()
       setMulti(false)
       setPicked(one)
       store(LAST_PICK, JSON.stringify(one))
@@ -414,9 +423,10 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   }
 
   const [choosing, setChoosing] = useState(false)
-  const atQuery = text.startsWith('@') ? text.slice(1).trim().toLowerCase() : null
+  const atQuery = !scope && text.startsWith('@') ? text.slice(1).trim().toLowerCase() : null
   const normalizedAt = atQuery?.replace(/[^a-z0-9\u4e00-\u9fff]/g, '') ?? null
-  const atMatches = normalizedAt === null ? [] : targets.filter((target) => {
+  const pickerTargets = [...targets.filter((t) => t.kind === 'ai'), ...targets.filter((t) => t.kind !== 'ai')]
+  const atMatches = normalizedAt === null ? [] : pickerTargets.filter((target) => {
     if (!normalizedAt) return true
     const words = [target.name, ...target.aliases].map((word) => word.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, ''))
     return words.some((word) => word.startsWith(normalizedAt) || (normalizedAt.length > 1 && word.includes(normalizedAt)))
@@ -440,6 +450,10 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
         const next = picked.includes(target.platform.id)
           ? picked.length > 1 ? picked.filter((id) => id !== target.platform.id) : picked
           : [...picked, target.platform.id]
+        if (!next.includes(target.platform.id) && next.length) {
+          setTargetId(`ai:${next[0]}`)
+          rememberTarget(`ai:${next[0]}`)
+        }
         setPicked(next)
         store(LAST_PICK, JSON.stringify(next))
         if (atQuery !== null) {
@@ -455,7 +469,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     }
     setChoosing(false)
     if (atQuery !== null) setText('')
-    setSelected(-1)
+    setSelected(null)
     setDismissed(false)
     composer.current?.focus()
   }
@@ -478,12 +492,12 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
 
   const address = web && !scope ? urlOf(normalizeHostDots(text)) : null
   const rows = web && atQuery === null
-    ? suggestionsFor({ text, ...found, ...pages, queries: askEngine ? engine.queries : [], engine: engine.engine, readings: readingsOf ? readings : null, picks: boxPicksOf ? picks : undefined, sources })
+    ? suggestionsFor({ text, pinnedLocal: scope?.local, ...found, ...pages, queries: askEngine ? engine.queries : [], engine: engine.engine, readings: readingsOf ? readings : null, picks: boxPicksOf ? picks : undefined, sources })
     : []
-  const typed = web && !scope ? typedScope(text, sources) : null
 
   const startJump = (target: BoxTarget, url: string, description: string, run: () => void) => {
     if (jumpTimer.current) clearTimeout(jumpTimer.current)
+    if (still) return run()
     setJump({ target, url, description, run })
     jumpTimer.current = setTimeout(() => {
       setJump(null)
@@ -511,27 +525,29 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     if (action.type === 'command') {
       web?.command?.(action.command, commandArgument(text))
       setText('')
-      setSelected(-1)
+      setSelected(null)
       return
     }
     if (action.type === 'layout') return web?.command?.({ id: 'layout', name: 'layout', title: '版面', detail: '换新标签页的排法' }, action.layout)
     if (action.type === 'search') return web?.search(action.text)
     if (action.type === 'open') {
-      return startJump(currentTarget, action.url, `正在前往 ${currentTarget.name}`, () => web?.open(action.url, true))
+      return web?.open(action.url, true)
     }
     if (action.type === 'switch') return web?.switchTab?.(action.tabId)
     if (action.type === 'scope') {
       setScope(action.scope)
       setText(action.rest)
-      setSelected(-1)
+      setSelected(null)
       return
     }
     executeTarget(currentTarget)
   }
 
-  const primary = currentTarget && query
-    ? decideEnter({ text, scope, selected: -1, suggestions: rows, alt: false, sources })
-    : ({ type: 'none' } as BoxAction)
+  const primary: BoxAction = !currentTarget || !query
+    ? { type: 'none' }
+    : web
+      ? decideEnter({ text, scope, selected: -1, suggestions: rows, alt: false, sources })
+      : { type: 'ask' }
   const crossTargets = currentTarget
     ? ['engine:google', 'ai:claude', 'ai:chatgpt', 'site:gh', 'engine:bing', 'site:zh', 'ai:deepseek']
       .map((id) => targets.find((target) => target.id === id))
@@ -548,7 +564,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       id: 'main-action',
       title: address ?? query,
       detail: address
-        ? '打开网址'
+        ? primary.type === 'switch' ? '切换到已打开的标签' : '打开网址'
         : primary.type === 'command' || primary.type === 'layout'
           ? '页面命令'
           : primary.type === 'ask' && multi
@@ -564,8 +580,8 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       target,
     })) : []),
     ...rows.flatMap((row, index): DisplayRow[] => {
-      if (row.kind === 'url' && address) return []
-      if (row.kind === 'history') return [{ id: row.id, title: row.title, detail: row.detail, fill: row.title, history: true, source: { row, index } }]
+      if (address && row.id.startsWith('url:')) return []
+      if (row.kind === 'history' && !localFilter) return [{ id: row.id, title: row.title, detail: row.detail, fill: row.title, history: true, source: { row, index } }]
       return [{
         id: row.id,
         title: row.title,
@@ -575,7 +591,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       }]
     }),
   ]
-  const highlight = selected >= 0 && selected < displayRows.length ? selected : -1
+  const highlight = pickerShown ? -1 : displayRows.findIndex((row) => row.id === selected)
   const actionLabel = address
     ? '网址直达'
     : localWords?.kind === 'local'
@@ -593,12 +609,13 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
                 : 'AI 提问'
 
   const enter = (chosenRow: number, alt: boolean) => {
+    if (choosing) setChoosing(false)
     if (atQuery !== null && !alt) return take(atMatches[atIndex] ?? atMatches[0])
     if (alt) return web?.search(query)
     const entry = displayRows[chosenRow]
     if (entry?.fill) {
       setText(entry.fill)
-      setSelected(-1)
+      setSelected(null)
       setDismissed(false)
       composer.current?.focus()
       return
@@ -653,7 +670,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
         return true
       }
       if (highlight >= 0) {
-        setSelected(-1)
+        setSelected(null)
         return true
       }
       if (scope) {
@@ -680,7 +697,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       if (pinned) {
         setScope(pinned.scope)
         setText(pinned.rest)
-        setSelected(-1)
+        setSelected(null)
         return true
       }
       // Nothing to pin: keep Tab from leaving the box.
@@ -691,13 +708,16 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     const down = event.key === 'ArrowDown' || (event.ctrlKey && !event.metaKey && (event.key === 'n' || event.key === 'N'))
     const up = event.key === 'ArrowUp' || (event.ctrlKey && !event.metaKey && (event.key === 'p' || event.key === 'P'))
     if (down || up) {
-      if (displayRows.length === 0) return false
+      if (pickerShown) return false
+      if (displayRows.length === 0 || (text.includes('\n') && !event.ctrlKey)) return false
       setDismissed(false)
       const step = down ? 1 : -1
-      setSelected(highlight === -1 ? (step > 0 ? 0 : displayRows.length - 1) : (highlight + step + displayRows.length) % displayRows.length)
+      const next = (highlight === -1 ? (step > 0 ? 0 : displayRows.length - 1) : (highlight + step + displayRows.length) % displayRows.length)
+      setSelected(displayRows[next].id)
+      document.getElementById(rowId(displayRows[next].id))?.scrollIntoView?.({ block: 'nearest' })
       return true
     }
-    if (mod && /^[1-8]$/.test(event.key) && displayRows.length > 0) {
+    if (!pickerShown && mod && /^[1-8]$/.test(event.key) && displayRows.length > 0) {
       const row = Number(event.key) - 1
       if (row < displayRows.length) {
         enter(row, false)
@@ -717,9 +737,11 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
 
   const anchor = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!pickerShown) return
     const away = (event: globalThis.PointerEvent) => {
-      if (!anchor.current?.contains(event.target as Node)) setChoosing(false)
+      if (anchor.current?.contains(event.target as Node)) return
+      setChoosing(false)
+      setSelected(null)
+      setDismissed(true)
     }
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') setChoosing(false)
@@ -730,7 +752,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       document.removeEventListener('pointerdown', away)
       document.removeEventListener('keydown', escape)
     }
-  }, [pickerShown])
+  }, [])
 
   const places = web ? LAYOUT_PLACES[layout] : LAYOUT_PLACES.center
   const heading = typeof header === 'function' ? header(chosen, siteMark) : (header ?? <h1 className="mb-5 text-base font-semibold tracking-tight">有什么可以帮你？</h1>)
@@ -741,7 +763,14 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     '--target-glow': `${currentTarget.color}38`,
     '--target-foreground': targetContrast(currentTarget.color),
   } as CSSProperties : undefined
-  const showExtras = !scope && currentTarget?.kind === 'ai' && (query.length > 0 || files.length > 0 || filesAllowed || !single || !!(single && choices[single] && (choices[single].models.length > 0 || choices[single].efforts.length > 0)))
+  const hasControls = chosen.some((id) => {
+    const c = choices[id]
+    if (!c) return !single || !!query
+    return c.models.length > 1 || c.efforts.length > 0 || (single && (c.model || options[id]?.model))
+  })
+  const showExtras = !scope && currentTarget?.kind === 'ai' && (
+    files.length > 0 || (!localFilter && !address && !query.startsWith('/') && (filesAllowed || hasControls))
+  )
   // The box names its aim itself — including a pin, which changes the aim more
   // than any target: what is typed goes only to that scope, and the words say so.
   const placeholder = scope
@@ -755,7 +784,13 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
         : currentTarget.kind === 'site'
           ? `在 ${currentTarget.name} 搜索，或输入网址`
           : `${web ? `问 ${multi ? names.join('、') : currentTarget.name}，或输入网址` : `问 ${multi ? names.join('、') : currentTarget.name}`}`
-  const sendLabel = atQuery !== null ? undefined : address ? '前往' : scope || currentTarget?.kind === 'site' ? '站内搜' : currentTarget?.kind === 'engine' ? '搜索' : '提问'
+  const sendLabel = atQuery !== null ? undefined
+    : primary.type === 'switch' ? '切换'
+    : localFilter ? primary.type === 'scope' ? '锁定' : '打开'
+    : address ? '前往'
+    : scope || currentTarget?.kind === 'site' ? '站内搜'
+    : currentTarget?.kind === 'engine' ? '搜索'
+    : '提问'
   // One platform or several, on the box itself: the switch the page is asked
   // for most often is not a thing to find in a panel's foot.
   const modeSwitch = usable.length > 1 && (
@@ -779,7 +814,8 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           value={text}
           onChange={(value) => {
             setText(value)
-            setSelected(-1)
+            setChoosing(false)
+            setSelected(null)
             setDismissed(false)
             if (!value.startsWith('@')) setAtPick(0)
           }}
@@ -808,12 +844,33 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
               <button type="button" className="text-muted-foreground hover:text-foreground" aria-label="取消搜索范围" onClick={() => setScope(null)}>×</button>
             </span>
           ) : (
-            modeSwitch
+            <>
+              {currentTarget && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0 self-center gap-1 rounded-full px-2"
+                  aria-label={`切换平台，当前${multi ? names.join('、') : currentTarget.name}`}
+                  aria-expanded={pickerShown}
+                  aria-haspopup="listbox"
+                  onClick={() => {
+                    if (atQuery !== null) setText('')
+                    setChoosing(!pickerShown)
+                    setSelected(null)
+                    composer.current?.focus()
+                  }}
+                >
+                  <TargetMark target={currentTarget} size={22} favicon={currentTarget.kind === 'ai' ? favicons[currentTarget.platform.id] : undefined} />
+                  <ChevronDown className="size-3 text-muted-foreground" />
+                </Button>
+              )}
+              {modeSwitch}
+            </>
           )}
           onSend={() => enter(highlight, false)}
           onSendAlt={web ? () => web.search(query) : undefined}
-          rows={draft ? 8 : web ? 1 : 3}
-          disabled={!currentTarget || (currentTarget.kind === 'ai' && (chosen.length === 0 || filesRefused))}
+          rows={web ? 1 : draft ? 8 : 3}
+          disabled={(!!localFilter && primary.type === 'none') || !currentTarget || (currentTarget.kind === 'ai' && (chosen.length === 0 || filesRefused))}
           placeholder={placeholder}
           onFiles={filesAllowed ? (dropped) => void readFiles(dropped).then((read) => setFiles((f) => [...f, ...read])) : undefined}
         />
@@ -876,24 +933,27 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           {pickerShown && currentTarget && (
             <motion.div
               data-slot="panel"
+              data-box-menu=""
               role="listbox"
               aria-label="选择平台"
               initial={still ? false : { opacity: 0, y: -6, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={still ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
               transition={{ duration: still ? 0 : 0.22, ease: 'easeOut' }}
-              className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-[60vh] overflow-y-auto rounded-lg border p-2 text-left"
+              className="@container absolute inset-x-0 top-full z-20 mt-1.5 max-h-[60vh] overflow-y-auto rounded-lg border p-2 text-left"
             >
-              {(['engine', 'site', 'ai'] as const).map((kind) => {
+              {(['ai', 'engine', 'site'] as const).map((kind) => {
                 const group = (atQuery === null ? targets : atMatches).filter((target) => target.kind === kind)
                 if (group.length === 0) return null
                 return (
                   <div key={kind} role="group" aria-label={targetType(group[0])} className="mb-2 last:mb-0">
                     <div className="px-1 pb-1.5 text-2xs font-bold tracking-widest text-muted-foreground">{targetType(group[0])}</div>
-                    <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+                    <div className="grid grid-cols-2 gap-1 @min-[510px]:grid-cols-3">
                       {group.map((target) => {
                         const index = atMatches.indexOf(target)
-                        const on = target.id === currentTarget.id || (target.kind === 'ai' && chosen.includes(target.platform.id))
+                        const on = target.kind === 'ai'
+                          ? currentTarget.kind === 'ai' && chosen.includes(target.platform.id)
+                          : target.id === currentTarget.id
                         const at = atQuery !== null && index === atIndex
                         return (
                           <button
@@ -932,11 +992,12 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
         {displayRows.length > 0 && !pickerShown && (
           <motion.div
             data-slot="panel"
+            data-box-menu=""
             initial={still ? false : { opacity: 0, y: -5, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={still ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
             transition={{ duration: still ? 0 : 0.2, ease: 'easeOut' }}
-            className="relative z-10 mt-1.5 overflow-hidden rounded-lg border text-left"
+            className="@container absolute inset-x-0 z-10 mt-1.5 overflow-hidden rounded-lg border text-left"
           >
             <div className="flex items-center gap-2 hairline-b px-3 py-2 text-xs">
               <span
@@ -950,9 +1011,9 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
               </span>
               {address && <span className="truncate text-muted-foreground">{address}</span>}
             </div>
-            <ul role="listbox" aria-label="输入建议" aria-activedescendant={highlight >= 0 ? rowId(displayRows[highlight].id) : undefined} className="max-h-[46vh] overflow-y-auto">
+            <ul role="listbox" aria-label="输入建议" aria-activedescendant={highlight >= 0 ? rowId(displayRows[highlight].id) : undefined} className="grid max-h-[39vh] grid-cols-2 overflow-y-auto @min-[490px]:grid-cols-4">
               {displayRows.map((row, index) => (
-                <li key={row.id} role="presentation">
+                <li key={row.id} role="presentation" className={row.id.startsWith('cross:') ? 'min-w-0 border-y' : 'col-span-full min-w-0'}>
                   <button
                     type="button"
                     role="option"
@@ -960,20 +1021,29 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
                     aria-selected={index === highlight}
                     className={cn('focus-inset flex w-full items-center gap-3 px-3 py-2 text-left', index === highlight ? 'is-chosen' : 'is-hoverable')}
                     onMouseDown={(event) => event.preventDefault()}
-                    onMouseMove={() => setSelected(index)}
+                    onMouseMove={() => setSelected(row.id)}
                     onClick={() => enter(index, false)}
                   >
                     <RowGlyph row={row} favicons={favicons} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-md font-semibold">{row.history ? <Highlight text={row.title} query={query} /> : row.title}</span>
-                      <span className="block truncate text-2xs text-muted-foreground">{row.detail}</span>
-                    </span>
-                    <span
-                      aria-hidden
-                      className={cn('shrink-0 rounded-md px-2 py-0.5 text-2xs', index === highlight ? 'bg-brand-fill text-white' : 'bg-muted text-muted-foreground')}
-                    >
-                      {rowChip(row)}
-                    </span>
+                    {row.id.startsWith('cross:') ? (
+                      <>
+                        <span className="sr-only">{row.title}{row.detail}</span>
+                        <span aria-hidden className="truncate text-sm font-medium">{row.target?.name}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-md font-semibold">{row.history ? <Highlight text={row.title} query={query} /> : row.title}</span>
+                          <span className="block truncate text-2xs text-muted-foreground">{row.detail}</span>
+                        </span>
+                        <span
+                          aria-hidden
+                          className={cn('shrink-0 rounded-md px-2 py-0.5 text-2xs', index === highlight ? 'bg-brand-fill text-white' : 'bg-muted text-muted-foreground')}
+                        >
+                          {rowChip(row)}
+                        </span>
+                      </>
+                    )}
                   </button>
                 </li>
               ))}
@@ -981,6 +1051,9 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           </motion.div>
         )}
       </AnimatePresence>
+      {localFilter && (pages || !placesOf || localFilter === 'tabs') && query && !displayRows.length && !dismissed && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">没有匹配的结果，试试其他关键词</p>
+      )}
       {filesRefused && (
         <p className="mx-0.5 mt-2 text-xs text-destructive" role="alert">
           {refusing.map((p) => p.name).join('、')} {refusing.every((p) => choices[p.id]?.files) ? '只收文本文件和图片' : '现在不能收附件'}：移除附件，或换一个平台。
@@ -1013,7 +1086,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
             transition={{ duration: still ? 0 : 0.2 }}
           >
             <div className="flex w-[min(440px,100%)] flex-col items-center gap-4 rounded-2xl border border-glass-border bg-glass-strong px-12 py-8 text-center shadow-float">
-              <motion.div animate={still ? undefined : { scale: [1, 1.1, 1] }} transition={{ duration: 0.9, ease: 'easeInOut' }}>
+              <motion.div animate={still ? undefined : { scale: [1, 1.1, 1] }} transition={{ duration: TRANSITION_MS / 1000, ease: 'easeInOut' }}>
                 <TargetMark target={jump.target} favicon={jump.target.kind === 'ai' ? favicons[jump.target.platform.id] : undefined} size={56} className="rounded-md" />
               </motion.div>
               <div className="flex max-w-full min-w-0 flex-col items-center">

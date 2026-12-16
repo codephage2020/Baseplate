@@ -357,6 +357,11 @@ body {
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
 }
 
+/* Keep site marks and captions underneath the suggestions out of the text. */
+[data-slot='panel'][data-box-menu] {
+  background: linear-gradient(var(--card), var(--card)), var(--background);
+}
+
 /*
  * Type. Set as elements rather than as one-off classes; a heading's rank is
  * its size step, weight and colour.
@@ -505,8 +510,8 @@ body {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--target-color, var(--brand)) 55%, transparent);
   box-shadow:
-    0 14px 44px color-mix(in srgb, var(--target-color, var(--brand)) 20%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--target-color, var(--brand)) 9%, transparent);
+    0 10px 32px color-mix(in srgb, var(--target-color, var(--brand)) 12%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--target-color, var(--brand)) 8%, transparent);
 }
 .target-send {
   background: linear-gradient(

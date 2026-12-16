@@ -437,7 +437,7 @@ describe('the clock', () => {
     await screen.findByRole('time')
     // The one date a phone's calendar will not give, a step quieter than the greeting.
     const lunar = await screen.findByText(/^农历/)
-    expect(lunar.textContent).toMatch(/^农历[正二三四五六七八九十冬腊]月[一初二三四五六七八九十廿]{1,3}$/)
+    expect(lunar.textContent).toMatch(/^农历闰?(?:[正二三四五六七八九十冬腊]|十[一二])月[一初二三四五六七八九十廿]{1,3}$/)
     expect(lunar.className).toContain('text-sm')
     // Beside the greeting, not on a line of its own.
     expect(lunar.parentElement?.textContent).toMatch(/好，|夜深了，/)

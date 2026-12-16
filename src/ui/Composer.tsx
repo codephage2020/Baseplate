@@ -65,7 +65,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       data-slot="composer"
       // The glass, the border's colour and the focus halo are the slot's and
       // .target-composer's (index.css); the box itself only keeps the width.
-      className={cn('target-composer flex flex-col rounded-lg border', className)}
+      className={cn('target-composer @container flex flex-col rounded-lg border', className)}
       onDragOver={(e) => onFiles && e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
         if (!onFiles || e.dataTransfer.files.length === 0) return
@@ -73,14 +73,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         onFiles([...e.dataTransfer.files])
       }}
     >
-      <div className="flex min-w-0 items-start gap-1.5 p-2">
+      <div className="flex min-w-0 flex-wrap items-start gap-1.5 px-2.5 py-3">
         {leading}
         <textarea
           ref={input}
           rows={rows}
           value={value}
           placeholder={placeholder}
-          className="min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1 text-sm outline-none select-text placeholder:text-muted-foreground"
+          aria-label="提问、搜索或打开网址"
+          className={cn(
+            'min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1 text-base outline-none select-text placeholder:text-muted-foreground',
+            rows === 1 && 'max-h-[min(32vh,12rem)] field-sizing-content @max-[490px]:order-first @max-[490px]:basis-full',
+          )}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
@@ -114,7 +118,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             onClick={onSend}
             aria-label={sendLabel ?? '发送'}
             title={sendLabel ?? '发送'}
-            className="target-send shrink-0 self-center border-transparent"
+            className="target-send ml-auto h-9 shrink-0 self-center rounded-full border-transparent px-3.5"
           >
             {sendLabel && <span>{sendLabel}</span>}
             <ArrowUp />

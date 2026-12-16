@@ -25,7 +25,7 @@ beside the UI in the same repository.
 
 - **Enter** asks the selected platform. If the text is an address
   (`example.com`, `localhost:3000`, an `http(s)://` URL), Enter opens it
-  instead. **⌘Enter / Ctrl+Enter** searches the web with the browser's search
+  directly. An exact match switches to the existing tab. **⌘Enter / Ctrl+Enter** searches the web with the browser's search
   engine.
 - Under the box, as you type: open tabs, bookmarks, history, frequent sites,
   the search engine's suggestions, and pages you picked before for the same
@@ -33,7 +33,10 @@ beside the UI in the same repository.
   address (`百度` → `baidu.com`).
 - Type a prefix and press **Tab** to pin it: `gh ` searches GitHub, `bd `
   searches 百度, `bm ` lists bookmarks, `hist ` lists history, `tabs ` lists
-  open tabs. Prefixes can be added in Settings.
+  open tabs. In those three local scopes, Enter opens the first match and
+  stays on the page when there are no results. Add prefixes in Settings.
+- Click the platform icon to switch targets and keep your draft. **Shift+Enter**
+  adds a line and the box grows as you type.
 - **↑ / ↓** choose a row, **⌘1–⌘8 / Ctrl+1–8** runs one, **Shift+Tab** cycles
   the AI platforms, **@** opens the platform picker, **/** focuses the box,
   **Esc** clears or steps back.
