@@ -52,7 +52,7 @@ export interface SiteRow {
   showNames: boolean
 }
 
-export const SITE_ROW_DEFAULT: SiteRow = { count: 8, columns: 4, size: 'medium', radius: 'soft', showNames: true }
+export const SITE_ROW_DEFAULT: SiteRow = { count: 8, columns: 8, size: 'medium', radius: 'soft', showNames: true }
 export const SITE_COUNTS = [4, 6, 8, 10, 12, 16, 20] as const
 export const SITE_COLUMNS = [4, 5, 6, 8] as const
 export const SITE_SIZES: { id: SiteRow['size']; label: string; tile: number; icon: number }[] = [
@@ -188,12 +188,12 @@ export const BOX_ROWS: [keyof BoxRows, string][] = [
   ['engine', '搜索引擎联想'],
 ]
 
-/** What fills the new tab behind the clock: the drifting colour blobs, the
+/** What fills the new tab behind the clock: the alpine lake, drifting colour blobs, the
  * ASCII water, the plain theme colour, or the uploaded picture. */
-export type BackdropChoice = 'blobs' | 'ocean' | 'plain' | 'picture'
+export type BackdropChoice = 'alpine' | 'blobs' | 'ocean' | 'plain' | 'picture'
 
 export function isBackdropChoice(value: unknown): value is BackdropChoice {
-  return value === 'blobs' || value === 'ocean' || value === 'plain' || value === 'picture'
+  return value === 'alpine' || value === 'blobs' || value === 'ocean' || value === 'plain' || value === 'picture'
 }
 
 /** The blob backdrop's palettes, in the order the top bar cycles them (the mockup's WALLPAPERS). */
@@ -290,6 +290,7 @@ export interface NewTabPrefs {
   siteRow: SiteRow
   /** Bookmarks on the new tab: off, a bar or a grid. */
   bookmarks: BookmarksView
+  aiTools: boolean
   /** A line for the day under the clock: off unless chosen. */
   dayLine: boolean
   /** Where the backdrop's picture comes from, when the backdrop is a picture. */
@@ -310,7 +311,7 @@ export const DEFAULT_PREFS: NewTabPrefs = {
   hiddenSites: [],
   sidebarWidth: 360,
   theme: 'system',
-  backdrop: 'blobs',
+  backdrop: 'alpine',
   blobPalette: 0,
   ocean: { fish: 2, surface: 2, splash: 2 },
   layout: 'center',
@@ -318,6 +319,7 @@ export const DEFAULT_PREFS: NewTabPrefs = {
   customSites: [],
   siteRow: SITE_ROW_DEFAULT,
   bookmarks: 'off',
+  aiTools: true,
   dayLine: false,
   picture: PICTURE_DEFAULT,
   scopes: [],
@@ -362,6 +364,7 @@ export interface NewTabApi {
   open(url: string, newTab?: boolean): void
   /** Tabs the browser has open, for the box's suggestions. */
   openTabs(): Promise<OpenTab[]>
+  readPage?(tab: OpenTab): Promise<string>
   /** Every bookmark, as folders of pages (the new tab's bar and grid). */
   bookmarkTree(): Promise<BookmarkNode[]>
   /** Bookmarks and history matching `text`, for the box's suggestions; web pages only. Either can be left unread. */

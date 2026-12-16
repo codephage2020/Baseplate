@@ -32,6 +32,7 @@ import { ChatExtras, readFiles } from './ChatExtras'
 import { Button } from './components/ui/button'
 import { Choice } from './settings/Choice'
 import { Composer, type ComposerHandle } from './Composer'
+import { QuickTools, promptFor, toolInfo, type Task, type PageReader } from './newtab/QuickTools'
 import { Kbd } from './Kbd'
 import { cn } from '@/lib/utils'
 import { PlatformMark } from './PlatformMark'
@@ -45,6 +46,7 @@ interface Props {
   /** Platform to preselect. */
   platform?: PlatformId
   onStart(platforms: PlatformId[], text: string, start: NewChat): void
+  tools?: { reader?: PageReader }
   /** As a browser's new tab: addresses, web searches and the rows under the box. */
   web?: {
     open(url: string, newTab?: boolean): void
@@ -217,9 +219,17 @@ interface Jump {
 }
 
 /** A single target mark, an input, and everything else only when called for. */
-export function Home({ platforms, favicons, draft = '', platform, onStart, web, header, footer, aboveBox, layout = 'center' }: Props) {
+export function Home({ platforms, favicons, draft = '', platform, onStart, web, tools, header, footer, aboveBox, layout = 'center' }: Props) {
   const usable = platforms
   const [text, setText] = useState(draft)
+  const [activeTask, setTask] = useState<Task | null>(null)
+  const task = tools && (!activeTask?.sources.length || tools.reader) ? activeTask : null
+  // A draft written inside a tool stays out of suggestions even after Escape.
+  const [privateDraft, setPrivateDraft] = useState(false)
+  useEffect(() => {
+    if (activeTask && !task) setTask(null)
+    if (!task && !text) setPrivateDraft(false)
+  }, [activeTask, task, text])
   const [scope, setScope] = useState<SearchScope | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(false)
@@ -265,6 +275,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     void web.suggest().then(setFound, () => setFound({ tabs: [], sites: [], hidden: [] }))
   }, [web])
   const query = text.trim()
+  const question = () => task ? promptFor(task, query) : query
   const [picks, setPicks] = useState<BoxPicks>({})
   const boxPicksOf = web?.picks
   useEffect(() => {
@@ -301,9 +312,9 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   }, [sources, usable])
   const [pageResult, setPages] = useState<{ query: string; pages: Places } | null>(null)
   const placesOf = web?.places
-  const localWords = web && !scope ? typedScope(text, sources) : null
+  const localWords = web && !task && !scope ? typedScope(text, sources) : null
   const localFilter = scope?.local ?? (localWords?.kind === 'local' ? localWords.local.key : undefined)
-  const placesQuery = localWords?.kind === 'local' ? localWords.rest : query
+  const placesQuery = task ? '' : localWords?.kind === 'local' ? localWords.rest : query
   const pages = pageResult?.query === placesQuery ? pageResult.pages : undefined
   useEffect(() => {
     if (!placesOf || !placesQuery) return setPages(null)
@@ -350,7 +361,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   const [files, setFiles] = useState<Attachment[]>([])
   const [engine, setEngine] = useState<EngineSuggestions>({ engine: '', queries: [] })
   const suggestionsOf = web?.suggestions
-  const askEngine = !!suggestionsOf && !scope && !localFilter && !query.startsWith('@') && !/[\r\n]/.test(query) && files.length === 0 && suggestable(query)
+  const askEngine = !privateDraft && !task && !!suggestionsOf && !scope && !localFilter && !query.startsWith('@') && !/[\r\n]/.test(query) && files.length === 0 && suggestable(query)
   useEffect(() => {
     if (!suggestionsOf || !askEngine) return setEngine({ engine: '', queries: [] })
     const stop = new AbortController()
@@ -423,7 +434,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   }
 
   const [choosing, setChoosing] = useState(false)
-  const atQuery = !scope && text.startsWith('@') ? text.slice(1).trim().toLowerCase() : null
+  const atQuery = !task && !scope && text.startsWith('@') ? text.slice(1).trim().toLowerCase() : null
   const normalizedAt = atQuery?.replace(/[^a-z0-9\u4e00-\u9fff]/g, '') ?? null
   const pickerTargets = [...targets.filter((t) => t.kind === 'ai'), ...targets.filter((t) => t.kind !== 'ai')]
   const atMatches = normalizedAt === null ? [] : pickerTargets.filter((target) => {
@@ -490,8 +501,8 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     return true
   }
 
-  const address = web && !scope ? urlOf(normalizeHostDots(text)) : null
-  const rows = web && atQuery === null
+  const address = web && !task && !scope ? urlOf(normalizeHostDots(text)) : null
+  const rows = web && !task && atQuery === null
     ? suggestionsFor({ text, pinnedLocal: scope?.local, ...found, ...pages, queries: askEngine ? engine.queries : [], engine: engine.engine, readings: readingsOf ? readings : null, picks: boxPicksOf ? picks : undefined, sources })
     : []
 
@@ -505,18 +516,18 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
       jumpTimer.current = null
     }, TRANSITION_MS)
   }
-  const ask = (target: BoxTarget & { kind: 'ai' }) => {
-    if (!query || chosen.length === 0 || filesRefused) return
+  const ask = (target: BoxTarget & { kind: 'ai' }, words: string) => {
+    if (!words || chosen.length === 0 || filesRefused) return
     const askingCurrent = currentTarget?.id === target.id
     const asked = askingCurrent ? chosen : [target.platform.id]
     store(LAST_PICK, JSON.stringify(asked))
-    onStart(asked, query, { options: picksOf(asked, options), attachments: files.length ? files : undefined })
+    onStart(asked, words, { options: picksOf(asked, options), attachments: files.length ? files : undefined })
   }
-  const executeTarget = (target: BoxTarget, words = query) => {
+  const executeTarget = (target: BoxTarget, words = question()) => {
     if (!words) return
     const url = targetUrl(target, words)
     startJump(target, url, `正在前往 ${target.name}`, () => {
-      if (target.kind === 'ai') ask(target)
+      if (target.kind === 'ai') ask(target, words)
       else web?.open(url, true)
     })
   }
@@ -543,7 +554,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     executeTarget(currentTarget)
   }
 
-  const primary: BoxAction = !currentTarget || !query
+  const primary: BoxAction = task ? { type: 'ask' } : !currentTarget || !query
     ? { type: 'none' }
     : web
       ? decideEnter({ text, scope, selected: -1, suggestions: rows, alt: false, sources })
@@ -559,7 +570,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   // A typed local prefix ("bm …") or a "/…" command already names what Enter
   // does through its own rows, so no primary or cross-target row joins them.
   const localOnly = localWords?.kind === 'local' || !!scope?.local || query.startsWith('/')
-  const displayRows: DisplayRow[] = !web || !query || atQuery !== null || dismissed ? [] : [
+  const displayRows: DisplayRow[] = task || !web || !query || atQuery !== null || dismissed ? [] : [
     ...(primary.type !== 'none' && currentTarget && !localOnly ? [{
       id: 'main-action',
       title: address ?? query,
@@ -611,6 +622,10 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   const enter = (chosenRow: number, alt: boolean) => {
     if (choosing) setChoosing(false)
     if (atQuery !== null && !alt) return take(atMatches[atIndex] ?? atMatches[0])
+    if (task) {
+      if (currentTarget?.kind === 'ai' && !filesRefused) executeTarget(currentTarget)
+      return
+    }
     if (alt) return web?.search(query)
     const entry = displayRows[chosenRow]
     if (entry?.fill) {
@@ -645,6 +660,14 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return false
     if (event.key === 'Tab' && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) return cyclePlatform(-1)
+    if (task) {
+      if (event.key === 'Escape') {
+        if (choosing) setChoosing(false)
+        else setTask(null)
+        return true
+      }
+      return false
+    }
     if (atQuery !== null) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         if (atMatches.length === 0) return false
@@ -784,7 +807,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
         : currentTarget.kind === 'site'
           ? `在 ${currentTarget.name} 搜索，或输入网址`
           : `${web ? `问 ${multi ? names.join('、') : currentTarget.name}，或输入网址` : `问 ${multi ? names.join('、') : currentTarget.name}`}`
-  const sendLabel = atQuery !== null ? undefined
+  const sendLabel = task ? '提问' : atQuery !== null ? undefined
     : primary.type === 'switch' ? '切换'
     : localFilter ? primary.type === 'scope' ? '锁定' : '打开'
     : address ? '前往'
@@ -804,12 +827,32 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
     </span>
   )
 
+  const selectTask = (next: Task) => {
+    if (currentTarget?.kind !== 'ai' && usable[0]) take(targets.find((t) => t.id === `ai:${chosen[0] ?? usable[0].id}`))
+    setTask(next)
+    setPrivateDraft(true)
+    setChoosing(false)
+    setSelected(null)
+    requestAnimationFrame(() => composer.current?.focus())
+  }
+
   const box = (
     <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
       {places.headingOverBox && heading}
       {!headerShown && aboveBox?.(chosen, siteMark)}
       <div className="relative">
         <Composer
+          allowEmpty={!!task?.sources.length}
+          context={task && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2 px-4 pt-3 text-sm">
+              {multi && <span className="basis-full truncate text-left text-xs text-muted-foreground">发送给 {names.join('、')}</span>}
+              <strong className="shrink-0">{toolInfo(task).name}</strong>
+              {task.sources.map((source, i) => (
+                <span key={i} title={source.title} className="min-w-0 flex-1 truncate rounded-sm bg-muted px-2 py-1">{source.title}</span>
+              ))}
+              <Button variant="ghost" size="icon-sm" aria-label="退出工具" onClick={() => { setTask(null); composer.current?.focus() }}>×</Button>
+            </div>
+          )}
           ref={composer}
           value={text}
           onChange={(value) => {
@@ -822,7 +865,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           onKey={onKey}
           sendLabel={sendLabel}
           leading={scope ? (
-            // A pinned scope sits left of the text, on the input's own line:
+            // A pinned scope replaces the target switch in the toolbar:
             // a small mark and a way out — the scope's own mark for a site
             // (its target's, at a glance), plain words for the browser's own
             // lists, which have no mark of their own.
@@ -861,6 +904,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
                   }}
                 >
                   <TargetMark target={currentTarget} size={22} favicon={currentTarget.kind === 'ai' ? favicons[currentTarget.platform.id] : undefined} />
+                  <span className="max-w-44 truncate @max-[390px]:hidden">{multi ? names.join('、') : currentTarget.name}</span>
                   <ChevronDown className="size-3 text-muted-foreground" />
                 </Button>
               )}
@@ -868,10 +912,10 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
             </>
           )}
           onSend={() => enter(highlight, false)}
-          onSendAlt={web ? () => web.search(query) : undefined}
+          onSendAlt={web && currentTarget?.kind === 'ai' && !scope && !task && !localFilter && !address && !query.startsWith('/') && atQuery === null ? () => web.search(query) : undefined}
           rows={web ? 1 : draft ? 8 : 3}
           disabled={(!!localFilter && primary.type === 'none') || !currentTarget || (currentTarget.kind === 'ai' && (chosen.length === 0 || filesRefused))}
-          placeholder={placeholder}
+          placeholder={task ? toolInfo(task).hint : tools && !scope && !multi && currentTarget?.kind === 'ai' ? '问 AI、搜索网页，或输入网址' : placeholder}
           onFiles={filesAllowed ? (dropped) => void readFiles(dropped).then((read) => setFiles((f) => [...f, ...read])) : undefined}
         />
         {/* What some targets add unfolds under the box, in a strip of the
@@ -940,9 +984,10 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={still ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
               transition={{ duration: still ? 0 : 0.22, ease: 'easeOut' }}
-              className="@container absolute inset-x-0 top-full z-20 mt-1.5 max-h-[60vh] overflow-y-auto rounded-lg border p-2 text-left"
+              className="@container absolute inset-x-0 top-full z-20 mt-1.5 max-h-[min(46vh,440px)] overflow-y-auto rounded-lg border p-2 text-left"
             >
               {(['ai', 'engine', 'site'] as const).map((kind) => {
+                if (task && kind !== 'ai') return null
                 const group = (atQuery === null ? targets : atMatches).filter((target) => target.kind === kind)
                 if (group.length === 0) return null
                 return (
@@ -988,6 +1033,9 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
           )}
         </AnimatePresence>
       </div>
+      {tools && usable.length > 0 && !scope && !task && (
+        <QuickTools reader={tools.reader} onChoose={selectTask} />
+      )}
       <AnimatePresence>
         {displayRows.length > 0 && !pickerShown && (
           <motion.div
@@ -1120,7 +1168,7 @@ export function Home({ platforms, favicons, draft = '', platform, onStart, web, 
 const LAYOUT_PLACES: Record<LayoutId, { main: string; box: string; headingUp: boolean; headingOverBox: boolean }> = {
   center: {
     main: 'flex flex-col items-center justify-center-safe overflow-y-auto py-12',
-    box: 'mb-[8vh] w-[min(720px,calc(100%-64px))] text-center [&>h1]:text-center',
+    box: 'mb-[8vh] w-[min(720px,calc(100%-32px))] text-center [&>h1]:text-center',
     headingUp: false,
     headingOverBox: true,
   },

@@ -86,6 +86,35 @@ try {
   )
   await onSite('收到：看看附件 [附件:note.txt(15B)]')
 
+  // A pair of real content scripts supply only selected content to the draft.
+  await context.route('https://example.com/**', (route) => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: route.request().url().includes('first')
+      ? '<title>甲地潮汐</title><article>早潮六点<span hidden>隐藏文字</span></article>'
+      : '<title>乙地潮汐</title><main><p>晚潮七点</p>无关段落</main>',
+  }))
+  const first = await context.newPage()
+  await first.goto('https://example.com/first?key=private')
+  const second = await context.newPage()
+  await second.goto('https://example.com/second')
+  await second.locator('p').evaluate((p) => getSelection().selectAllChildren(p))
+  await page.bringToFront()
+  await page.locator('textarea').fill('')
+  await page.getByRole('button', { name: '对比网页' }).click()
+  await page.getByRole('button', { name: /甲地潮汐/ }).click()
+  await page.getByRole('button', { name: /乙地潮汐/ }).click()
+  const preview = page.getByLabel('编辑 甲地潮汐')
+  if (await preview.inputValue() !== '早潮六点') errors.push('unexpected article text')
+  await page.locator('summary').first().click()
+  await preview.fill('早潮六点半')
+  await page.getByRole('button', { name: /加入提问/ }).click()
+  if (await site.getByText(/早潮六点半/).count()) errors.push('page text sent before submit')
+  await page.locator('textarea').press('Enter')
+  const answer = await onSite('收到：用中文对照')
+  const response = await answer.locator('.ds-markdown').last().innerText()
+  if (!response.includes('早潮六点半') || !response.includes('晚潮七点') ||
+      /无关段落|隐藏文字|key=private/.test(response)) errors.push('page context differs from the preview')
+
   const live = () => context.serviceWorkers()[0] ?? worker
   const siteTabActive = await live()
     .evaluate(async () => (await chrome.tabs.query({ url: 'https://chat.deepseek.com/*' })).some((t) => t.active))

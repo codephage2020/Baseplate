@@ -47,6 +47,18 @@ beside the UI in the same repository.
   own menus; files go through the site's own upload control. What a platform
   cannot take is said before the question is sent.
 
+### AI shortcuts
+
+Choose one open page to summarize or two to four to compare. Baseplate reads the
+selection or the main text, up to 8,000 characters per page. Review and edit
+the excerpts locally, then add them to the box. Press Enter to send the
+titles, hostnames, excerpts and optional question to the selected platforms.
+Restricted pages may require pasting the text manually.
+
+Translation and rewriting use the text in the box. Search suggestions pause
+in tool mode. Disable shortcuts in Settings → 新标签页. Turning off open tabs
+under 搜索 also hides both page tools.
+
 ### One platform, or several
 
 - **One platform:** its own site comes to the front, a new chat is opened and
@@ -67,7 +79,7 @@ beside the UI in the same repository.
   line comes from a fixed local list.
 - **Three layouts:** centred, left-aligned, or split (clock on one side, box
   and sites on the other).
-- **Backgrounds:** drifting colour blobs (four palettes), the ASCII ocean
+- **Backgrounds:** offline sunrise and aurora scenes follow the theme, alongside drifting colour blobs (four palettes), the ASCII ocean
   (fish, surface ripples and click splashes, each off to strong), a plain
   colour, or a picture — Bing's picture of the day, an image link, an upload
   (15 MB at most), or one kept in a 12-picture library. The ocean is inverted

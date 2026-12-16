@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
-import { Image, Settings } from 'lucide-react'
+import { Image, Settings, Layers, Mountain, Moon, Sun, Keyboard, Maximize, Minimize } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -70,6 +70,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const [settings, setSettings] = useState(false)
   // The room the settings column takes from the page, as it slides in and out.
   const [settingsRoom, setSettingsRoom] = useState<number | null>(null)
+  const [zen, setZen] = useState(false)
   const [help, setHelp] = useState(false)
   // Platforms whose own page would not take the question asked of several:
   // their windows are in front, so this waits under the box for the way back.
@@ -113,7 +114,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   // arrive late, a widget is turned off, the window changes size).
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
-    if (!content) return
+    if (!content || prefs.backdrop !== 'ocean') return
     const measure = () => {
       // Room for a body: a shark is steered by its snout, so a line only as
       // tall as its glyphs is one its flank can still sweep.
@@ -134,7 +135,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
       window.removeEventListener('resize', measure)
       drawnAreas.text.current = []
     }
-  }, [content, drawnAreas])
+  }, [content, drawnAreas, prefs.backdrop])
   // Bing's picture of the day, or a link's: fetched once (Bing once a day) and
   // shown as the backdrop, without holding the first paint for it.
   useEffect(() => {
@@ -154,7 +155,8 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const platforms = state.platforms.filter((p) => state.enabled.includes(p.id))
   // The picture shows only when the backdrop asks for it.
   const picture = prefs.backdrop === 'picture' ? background : null
-  const onImage = picture !== null
+  const alpine = prefs.backdrop === 'alpine'
+  const onImage = picture !== null || alpine
   // The platforms being asked, as ASCII like the water's: inverted with it in
   // a light theme. The water swims around them.
   const invertMarks = resolvedTheme === 'light' && !picture
@@ -171,8 +173,12 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   // never covers them.
   const roomStyle = settingsRoom ? { paddingRight: settingsRoom } : undefined
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-background">
-      {prefs.backdrop === 'blobs' ? (
+    <div data-zen={zen} data-backdrop={prefs.backdrop} data-theme-mode={resolvedTheme} className="new-tab relative flex h-full flex-col overflow-hidden bg-background">
+      {alpine ? (
+        <div aria-hidden className="mountain-view absolute inset-0">
+          <img src={resolvedTheme === 'dark' ? '/alpine-night.webp' : '/alpine.webp'} alt="" fetchPriority="high" className="size-full object-cover" />
+        </div>
+      ) : prefs.backdrop === 'blobs' ? (
         <Boundary name="backdrop">
           <BlobBackdrop palette={prefs.blobPalette} dark={resolvedTheme === 'dark'} />
         </Boundary>
@@ -209,19 +215,30 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         )
       )}
 
-      {/* The top bar: the backdrop's palette switch (blobs only) and the
-          settings switch, at the right — nothing else claims a corner. */}
       <header
-        className="relative z-10 flex items-center justify-end gap-3 px-5 pt-4 transition-[padding] duration-250 ease-out motion-reduce:transition-none"
+        className="relative z-10 flex items-center justify-between gap-3 px-6 pt-5 transition-[padding] duration-250 ease-out motion-reduce:transition-none"
         style={roomStyle}
       >
-        <div className="flex gap-2">
+        <span className="brand-lockup flex items-center gap-2 font-semibold tracking-tight" data-over-water="">
+          <Layers className="size-6" strokeWidth={2.3} /> Baseplate
+        </span>
+        <div className="sky-buttons flex gap-2">
+          <button type="button" title={zen ? '退出专注' : '专注模式'} aria-pressed={zen} onClick={() => setZen(!zen)}>
+            {zen ? <Minimize /> : <Maximize />}
+          </button>
+          <button type="button" title={resolvedTheme === 'dark' ? '浅色模式' : '深色模式'}
+            onClick={() => void store.getState().update({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })}>
+            {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
+          </button>
+          <button type="button" title={alpine ? '切换为光斑' : '切换为山湖'}
+            onClick={() => void store.getState().update({ backdrop: alpine ? 'blobs' : 'alpine' })}>
+            {alpine ? <Image /> : <Mountain />}
+          </button>
           {prefs.backdrop === 'blobs' && (
             <button
               type="button"
               title="切换背景氛围"
               aria-label="切换背景氛围"
-              className="grid size-9 place-items-center rounded-md border border-glass-border bg-glass text-muted-foreground backdrop-blur-md transition ease-spring hover:-translate-y-0.5 hover:bg-glass-strong hover:text-foreground"
               onClick={() => void store.getState().update({ blobPalette: (prefs.blobPalette + 1) % BLOB_PALETTES.length })}
             >
               <Image className="size-4" />
@@ -231,7 +248,6 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
             type="button"
             title="设置"
             aria-label="设置"
-            className="grid size-9 place-items-center rounded-md border border-glass-border bg-glass text-muted-foreground backdrop-blur-md transition ease-spring hover:-translate-y-0.5 hover:bg-glass-strong hover:text-foreground"
             onClick={() => setSettings(true)}
           >
             <Settings className="size-4" />
@@ -278,6 +294,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           platforms={platforms}
           favicons={state.favicons}
           draft={draft}
+          tools={prefs.aiTools ? { reader: prefs.box.tabs ? api : undefined } : undefined}
           layout={prefs.layout}
           web={{
             open: api.open,
@@ -312,7 +329,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
             }
             // One platform: its own page comes to the front and the question
             // is typed and sent there. A page that will not take it says so.
-            void api.askInSite({ platforms: asked, text, ...extras }).then((onSite) => {
+            void api.askInSite({ platforms: asked, text, ...extras }).catch(() => false).then((onSite) => {
               if (!onSite) setPanelFailures([{ platform: asked[0], error: '没能在这个平台的页面上提问' }])
             })
           }}
@@ -330,18 +347,19 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
                   >
                     <Boundary name="clock">
                       <Clock
-                        onImage={onImage}
+                        onImage={onImage && !alpine}
+                        scenic={alpine}
                         prefs={prefs.clock}
                         line={prefs.dayLine}
-                        left={
+                        left={!alpine && (
                           <AsciiMarks
                             ids={chosen.filter((_, i) => i % 2 === 1)}
                             invert={invertMarks}
                             keepOut={drawnAreas.left}
                             className="font-mono"
                           />
-                        }
-                        right={
+                        )}
+                        right={alpine ? null : (
                           // The box's aim leads here: aimed at a site or
                           // engine, its mark alone; aimed at the platforms,
                           // theirs. One thing on the water's right at a time.
@@ -358,7 +376,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
                               className="font-mono"
                             />
                           )
-                        }
+                        )}
                       />
                     </Boundary>
                   </motion.div>
@@ -370,7 +388,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
               {/* A platform whose page would not take the question: named
                   here, since its own window is the one in front. */}
               {panelFailures.length > 0 && (
-                <p className="mb-1 text-xs text-destructive">
+                <p role="alert" className="my-2 rounded-md bg-glass-strong px-3 py-2 text-sm text-destructive">
                   {panelFailures
                     .map((f) => `${platforms.find((p) => p.id === f.platform)?.name ?? f.platform}：${f.error}`)
                     .join('；')}
@@ -378,7 +396,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
               )}
               {/* The things under the box, in the order Settings put them: a
                   row turned off is not drawn and its source not read. */}
-              {prefs.rows.map((row) => {
+              {!zen && prefs.rows.map((row) => {
                 if (!row.on) return null
                 if (row.id === 'bookmarks')
                   return (
@@ -400,7 +418,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           // With no clock to sit beside, the marks go over the box's right
           // end: the platforms' own traced ones, and a site's or engine's mark
           // made in the page from its shipped icon.
-          aboveBox={(chosen, site) => (
+          aboveBox={alpine ? undefined : (chosen, site) => (
             <Boundary name="marks">
               {site ? (
                 <div className="mb-2">
@@ -414,29 +432,15 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         />
       </div>
 
-      {/* The foot bar: the one-line pitch, and the box's keys (wide windows
-          only — a narrow window has no room for the keys beside the pitch). */}
-      <footer
-        className="relative z-10 flex items-center justify-between gap-3 px-5 pb-4 pt-2 text-2xs text-muted-foreground transition-[padding] duration-250 ease-out motion-reduce:transition-none"
-        style={roomStyle}
-      >
-        <span>Baseplate，AI 时代的高效起始页</span>
+      <footer className="relative flex items-center justify-between px-6 pb-4 text-xs" style={roomStyle}>
+        <button className="flex items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-over-fill" onClick={() => setHelp(true)}>
+          <Keyboard className="size-4" /> 快捷键
+        </button>
         <span className="hidden items-center gap-4 sm:flex">
-          <span>
-            <Kbd>/</Kbd> 聚焦
-          </span>
-          <span>
-            <Kbd>Tab</Kbd> 锁定前缀
-          </span>
-          <span>
-            <Kbd>⇧Tab</Kbd> 换AI平台
-          </span>
-          <span>
-            <Kbd>@</Kbd> 选择平台
-          </span>
-          <span>
-            <Kbd>Esc</Kbd> 清空
-          </span>
+          <span><Kbd>/</Kbd> 聚焦</span>
+          <span><Kbd>@</Kbd> 切换平台</span>
+          <span><Kbd>⇧ Enter</Kbd> 换行</span>
+          <span><Kbd>{withMod('Enter')}</Kbd> 搜索</span>
         </span>
       </footer>
     </div>

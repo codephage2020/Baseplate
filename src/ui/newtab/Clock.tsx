@@ -32,10 +32,11 @@ export function Clock(props: {
   prefs: ClockPrefs
   /** A line for the day under the greeting; off unless the user turned it on. */
   line?: boolean
+  scenic?: boolean
   left?: ReactNode
   right?: ReactNode
 }) {
-  const { onImage, prefs, line, left, right } = props
+  const { onImage, prefs, scenic, line, left, right } = props
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -58,7 +59,7 @@ export function Clock(props: {
   const still = useReducedMotion()
   return (
     <div className={cn('mb-7 text-center select-none', onImage && 'text-over [text-shadow:0_1px_12px_var(--color-over-shade)]')}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-x-5">
+      <div className="clock-face grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-x-5">
         <div className="col-start-1 row-span-3 row-start-1 min-w-0">{left}</div>
         <time
           dateTime={now.toISOString()}
@@ -70,14 +71,14 @@ export function Clock(props: {
             'col-start-2 row-start-1 block leading-none tracking-[0.02em] tabular-nums',
             // The gradient is for the plain backdrop; over a picture it would
             // be unreadable, so the white text-over treatment stands.
-            !onImage && 'bg-clip-text text-transparent',
+            !onImage && !scenic && 'bg-clip-text text-transparent',
             prefs.face === 'stacked' && 'flex flex-col items-center gap-1',
           )}
           style={{
             fontSize: `${size}px`,
             fontFamily: FAMILIES[prefs.font],
             fontWeight: weight,
-            ...(onImage ? {} : { backgroundImage: 'linear-gradient(120deg, var(--foreground), var(--brand) 70%)' }),
+            ...(onImage || scenic ? {} : { backgroundImage: 'linear-gradient(120deg, var(--foreground), var(--brand) 70%)' }),
           }}
         >
           {prefs.face === 'stacked' ? (

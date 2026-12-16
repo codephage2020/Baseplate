@@ -207,7 +207,17 @@ function install(): void {
     },
     true,
   )
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+    const request = message as { kind?: string; url?: string } | null
+    if (request?.kind === 'read-page' && sender.id === browser.runtime.id &&
+        sender.url?.startsWith(browser.runtime.getURL('/newtab.html')) && request.url === location.href) {
+      // Capture only on a user request, and never include inputs or hidden markup.
+      const root = document.querySelector<HTMLElement>('article, main, [role=main]') ?? document.body
+      const selection = window.getSelection()?.toString().trim()
+      const text = selection || (root.checkVisibility() ? root.innerText.trim() : '')
+      respond(text.slice(0, 8000))
+      return false
+    }
     if ((message as { kind?: string } | undefined)?.kind === 'open-command-bar') toggle()
     return false
   })

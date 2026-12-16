@@ -142,7 +142,7 @@ describe('the platforms\' marks', () => {
   }
 
   it('sit either side of the time, the first chosen on its right and the next on its left', async () => {
-    fakeNewTab()
+    fakeNewTab({ backdrop: 'plain' })
     render(<App />)
     await waitFor(() => expect(marks()).toEqual({ left: '', right: 'claude', over: [] }))
     showPlatforms()
@@ -166,7 +166,7 @@ describe('the platforms\' marks', () => {
   })
 
   it('go over the box where there is no clock to sit beside', async () => {
-    fakeNewTab({ widgets: { ...DEFAULT_PREFS.widgets, clock: false } })
+    fakeNewTab({ backdrop: 'plain', widgets: { ...DEFAULT_PREFS.widgets, clock: false } })
     render(<App />)
     await waitFor(() => expect(marks()).toEqual({ left: undefined, right: undefined, over: ['claude'] }))
   })
@@ -185,6 +185,56 @@ describe('the ASCII water', () => {
     await waitFor(() => expect(setOptions).toHaveBeenLastCalledWith({ fish: 0.5, surface: 0.5, splash: 1.7 }))
     expect(destroy).not.toHaveBeenCalled()
     vi.restoreAllMocks()
+  })
+})
+
+describe('AI tools on the new tab', () => {
+  it('keeps reading opt-in and respects both switches', async () => {
+    const { api } = fakeNewTab({ aiTools: false })
+    api.readPage = vi.fn()
+    const first = render(<App />)
+    await screen.findByRole('time')
+    expect(screen.queryByRole('group', { name: 'AI 快捷工具' })).toBeNull()
+    first.unmount()
+    const { api: local } = fakeNewTab({ box: { ...DEFAULT_PREFS.box, tabs: false } })
+    local.readPage = vi.fn()
+    render(<App />)
+    await screen.findByRole('button', { name: '翻译' })
+    expect(screen.queryByRole('button', { name: '总结网页' })).toBeNull()
+    expect(local.readPage).not.toHaveBeenCalled()
+  })
+
+  it('only reads the selected tab and allows review before sending', async () => {
+    const { api } = fakeNewTab()
+    api.openTabs = async () => [{ id: 9, title: '月球', url: 'https://example.org/article?private' }]
+    api.readPage = vi.fn(async () => '月球的引力影响潮汐')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '总结网页' }))
+    const item = await screen.findByRole('button', { name: /月球/ })
+    expect(api.readPage).not.toHaveBeenCalled()
+    fireEvent.click(item)
+    fireEvent.click(await screen.findByRole('button', { name: /加入提问/ }))
+    expect(api.askInSite).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: '提问' }))
+    await waitFor(() => expect(api.askInSite).toHaveBeenCalledTimes(1))
+    const request = vi.mocked(api.askInSite).mock.calls[0][0]
+    expect(request.text).toContain('月球的引力影响潮汐')
+    expect(request.text).not.toContain('private')
+  })
+
+  it.each(['翻译', '润色'])('keeps %s text out of search and treats addresses as content', async (name) => {
+    const { api } = fakeNewTab()
+    api.suggestions = vi.fn()
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name }))
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: '私人文字' } })
+    fireEvent.change(box, { target: { value: 'example.org' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(api.askInSite).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(api.askInSite).mock.calls[0][0].text).toContain(name)
+    expect(api.open).not.toHaveBeenCalled()
+    expect(api.suggestions).not.toHaveBeenCalled()
   })
 })
 
@@ -295,12 +345,12 @@ describe('the rows under the box', () => {
   })
 
   it('pins a site scope with the chip left of the text, and the box and the clock say so', async () => {
-    fakeNewTab()
+    fakeNewTab({ backdrop: 'plain' })
     render(<App />)
     await screen.findByRole('navigation', { name: '常用网站' })
     type('gh 潮汐')
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
-    // The chip sits inside the box, on the input's own row — not above it.
+    // The chip belongs to the composer, alongside the text field.
     const chip = await screen.findByLabelText('取消搜索范围')
     const inputRow = screen.getByRole('textbox').closest('div')
     expect(chip.parentElement?.parentElement).toBe(inputRow)

@@ -1,4 +1,4 @@
-import { ImageUp, Library, Monitor, Moon, Sparkles, Sun, Trash2, Waves } from 'lucide-react'
+import { ImageUp, Mountain, Library, Monitor, Moon, Sparkles, Sun, Trash2, Waves } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
@@ -21,7 +21,7 @@ const MAX_PICTURE_BYTES = 15 * 2 ** 20
 const THEME_ICONS: Record<string, LucideIcon> = { system: Monitor, dark: Moon, light: Sun }
 
 /** The backdrop a choice draws as. */
-const BACKDROP_ICONS: Record<string, LucideIcon> = { blobs: Sparkles, ocean: Waves, plain: Sun, picture: ImageUp }
+const BACKDROP_ICONS: Record<string, LucideIcon> = { alpine: Mountain, blobs: Sparkles, ocean: Waves, plain: Sun, picture: ImageUp }
 
 /** The ASCII water's settings: each a level, 0 off and 2 as made. */
 const OCEAN_FIELDS: { key: keyof OceanPrefs; label: string; hint: string; levels: [string, string, string, string] }[] = [
@@ -54,6 +54,7 @@ export function AppearanceSection({ store, api }: { store: NewTabStore; api: New
           label="背景"
           value={prefs.backdrop}
           options={[
+            { id: 'alpine' as const, icon: BACKDROP_ICONS.alpine, title: '山湖' },
             { id: 'blobs' as const, icon: BACKDROP_ICONS.blobs, title: '光斑' },
             { id: 'ocean' as const, icon: BACKDROP_ICONS.ocean, title: 'ASCII 动画' },
             { id: 'plain' as const, icon: BACKDROP_ICONS.plain, title: '纯色' },

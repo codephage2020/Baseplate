@@ -74,7 +74,7 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
   const historyOn = on('history')
 
   return (
-    <div className="mx-auto mt-7 flex w-full max-w-[880px] flex-col items-center gap-2">
+    <div className="sites-dock @container mx-auto mt-7 flex w-full max-w-[880px] flex-col items-center gap-2">
       {on('sites') && (
         <Tiles
           aria="常用网站"
@@ -205,7 +205,8 @@ function Tiles(props: {
       <SortableContext items={sites.map((site) => site.url)} strategy={rectSortingStrategy}>
         <nav
           aria-label={aria}
-          className="grid w-full justify-center gap-x-2 gap-y-1"
+          className="site-grid grid w-full justify-center gap-x-2 gap-y-1"
+          data-columns={columns}
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${Math.max(76, size.tile + 52)}px))` }}
         >
           {sites.map((site, index) => (

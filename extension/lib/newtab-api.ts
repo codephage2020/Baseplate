@@ -165,6 +165,7 @@ async function readPrefs(pictures: Pictures): Promise<NewTabPrefs> {
     siteRow: readSiteRow(saved.siteRow),
     bookmarks: isBookmarksView(saved.bookmarks) ? saved.bookmarks : DEFAULT_PREFS.bookmarks,
     picture: readPictureChoice(saved.picture),
+    aiTools: saved.aiTools !== false,
     dayLine: saved.dayLine === true,
     scopes: Array.isArray(saved.scopes) ? saved.scopes.filter((source) => source && typeof source.key === 'string') : [],
     customSites: (Array.isArray(saved.customSites) ? saved.customSites : []).filter(
@@ -241,6 +242,12 @@ export function createNewTabApi(): NewTabApi {
       // The root itself is not a folder to show: its children (the bar's and the
       // "其他书签" tree) are.
       return tree.flatMap((root) => (root.children ?? []).flatMap((child) => node(child) ?? []))
+    },
+
+    async readPage(tab) {
+      const text = await browser.tabs.sendMessage(tab.id, { kind: 'read-page', url: tab.url }, { frameId: 0 })
+      if (typeof text !== 'string' || !text.trim()) throw new Error('没有可读的正文')
+      return text
     },
 
     async openTabs() {

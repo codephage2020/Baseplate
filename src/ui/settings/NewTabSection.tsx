@@ -50,6 +50,10 @@ export function NewTabSection({ store }: { store: NewTabStore }) {
         />
       </Field>
 
+      <Field label="AI 快捷工具" hint="总结网页、对比多个标签页、翻译和润色。">
+        <OnOff on={prefs.aiTools} label="显示 AI 快捷工具" onCheckedChange={(on) => void update({ aiTools: on })} />
+      </Field>
+
       <Field label="时钟" hint="时间、问候，农历日期取自本地。">
         <OnOff
           on={prefs.widgets.clock}

@@ -25,6 +25,7 @@ export const SYNCED = [
   'blobPalette',
   'bookmarks',
   'siteRow',
+  'aiTools',
   'dayLine',
   'customSites',
   'scopes',
