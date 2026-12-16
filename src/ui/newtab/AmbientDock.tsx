@@ -1,9 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Layers, MessagesSquare } from 'lucide-react'
+import { Layers, History, ArrowUpRight, Sparkles } from 'lucide-react'
 import type { ContextSource } from '../../shared/ipc'
 import type { Site } from '../../shared/newtab'
 import { platformForHost } from '../../shared/platforms'
-import { Favicon } from './Favicon'
+export function monogram(title: string) {
+  const known: Record<string,string> = { '知乎':'ZH', '哔哩哔哩':'BL', '少数派':'SP', '掘金':'JJ', '淘宝':'TB' }
+  if (Object.hasOwn(known, title)) return known[title]
+  return (title.match(/[A-Z0-9]/g)?.join('').slice(0,2) || title.slice(0,2)).toUpperCase()
+}
 
 export function AmbientDock({ recipients, recent, sources, pins, resume, summarize, children }: {
   recent?: () => Promise<Site[]>
@@ -26,14 +30,22 @@ export function AmbientDock({ recipients, recent, sources, pins, resume, summari
     if (!chat && recent) void recent().then(items => { if (live) setLast(items.find(isChat)) }, () => {})
     return () => { live = false }
   }, [recent, chat])
-  const action = 'flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs hover:bg-muted'
-  return <div className="absolute inset-x-0 bottom-2 mx-auto flex w-fit max-w-[96%] items-center rounded-full border border-glass-border bg-glass-strong px-1.5 py-1 shadow-float backdrop-blur-xl">
-    <div className="flex min-w-0 items-center overflow-x-auto">
-      {chat && <button className={action} title={chat.title} onClick={() => resume?.(chat.id)}><MessagesSquare size={15}/>续聊<span className="max-w-28 truncate max-sm:hidden">{chat.title}</span></button>}
-      {!chat && recent && last && <a className={action} href={last.url} title={last.title}><MessagesSquare size={15}/>续聊<span className="max-w-28 truncate max-sm:hidden">{last.title}</span></a>}
-      {group && recipients && <button className={action} title={group.title + ' · 发送给 ' + recipients + '\n' + group.pages.map(p => p.title).join('\n')} onClick={() => summarize(group)}><Layers size={15}/>汇总标签组 · {group.pages.length}</button>}
-      {pins.slice(0, 6).map(p => <a key={p.url} href={p.url} title={p.title} aria-label={p.title} className="shrink-0 rounded-full p-2 transition-transform hover:-translate-y-0.5 hover:bg-muted motion-reduce:transition-none"><Favicon url={p.url} size={16}/></a>)}
+  const session = chat ?? (recent ? last : undefined)
+  const contents = session && <>
+    <span><History/>继续刚才的对话</span><strong>{session.title}</strong><ArrowUpRight/>
+  </>
+  return <>
+    <div className="ambient-dock">
+      {(session || group) && <div className="dock-cards">
+        {chat ? <button onClick={() => resume?.(chat.id)}>{contents}</button> : session && <a href={session.url}>{contents}</a>}
+        {group && recipients && <button aria-label={"汇总标签组 · " + group.title} title={group.title + ' · 发送给 ' + recipients + '\n' + group.pages.map(p => p.title).join('\n')} onClick={() => summarize(group)}>
+          <span><Layers/>活跃标签组 · 一键提炼</span><strong>{group.title}（{group.pages.length} 个已打开页面）</strong><Sparkles/>
+        </button>}
+      </div>}
+      <nav>{pins.slice(0,6).map(p => <a data-over-water="" key={p.url} href={p.url} title={p.title} aria-label={p.title}>
+        <b>{monogram(p.title)}</b><span className="truncate">{p.title}</span>
+      </a>)}</nav>
     </div>
     {children}
-  </div>
+  </>
 }

@@ -8,7 +8,7 @@ const read = vi.fn(async (id: number): Promise<string | null> => '答案' + id)
 const host = { latestReply: read, ready: vi.fn() } as unknown as AdapterHost
 vi.mock('wxt/browser', () => ({ browser: {
   tabs: { create },
-  storage: { session: { get: async () => ({ reviewRound: { id: 'current', panels } }) } },
+  storage: { session: { set: vi.fn(), get: async () => ({ reviewRound: { id: 'current', panels } }) } },
 } }))
 vi.mock('../../extension/lib/settings', () => ({ readSettings: async () => ({}), enabledOf: () => ['kimi'] }))
 vi.mock('../../extension/lib/sender', () => ({ askInSite: send }))

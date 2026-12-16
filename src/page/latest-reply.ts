@@ -2,10 +2,16 @@ import type { Selectors } from '../shared/selectors'
 
 /** Never substitute an earlier answer while the latest turn is pending. */
 export function latestReply(sel: Selectors): string | null {
+  const result = replySnapshot(sel)
+  return result.done ? result.text : null
+}
+
+export function replySnapshot(sel: Selectors) {
+  const pending = { text: '', done: false }
   try {
-    if ((sel.streaming && document.querySelector(sel.streaming)) || (sel.stop && document.querySelector(sel.stop))) return null
+    const streaming = (sel.streaming && document.querySelector(sel.streaming)) || (sel.stop && document.querySelector(sel.stop))
     const last = [...document.querySelectorAll<HTMLElement>(sel.message)].at(-1)
-    if (!last || last.matches(sel.user)) return null
+    if (!last || last.matches(sel.user)) return pending
     for (const selector of [sel.assistantText, sel.replyFallback]) {
       if (!selector) continue
       const nodes = last.matches(selector) ? [last] : [...last.querySelectorAll<HTMLElement>(selector)]
@@ -15,8 +21,8 @@ export function latestReply(sel: Selectors): string | null {
         copy.querySelectorAll('br,p,li,pre,h1,h2,h3,tr,div').forEach(n => n.after('\n'))
         return copy.textContent?.trim()
       }).filter(Boolean).join('\n')
-      if (text) return text.slice(0, 12000)
+      if (text) return { text: text.slice(0, 12000), done: !streaming }
     }
   } catch { /* Invalid downloaded CSS: let the panel name the unavailable site. */ }
-  return null
+  return pending
 }

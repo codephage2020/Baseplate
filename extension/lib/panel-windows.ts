@@ -119,6 +119,7 @@ export async function askInPanels(
   host: AdapterHost,
   {
     windowId,
+    roundId,
     platforms,
     text,
     options,
@@ -129,6 +130,9 @@ export async function askInPanels(
   // Two questions in quick succession would each see the same windows and
   // make a set of their own; the second waits for the first to settle.
   return oneAtATime('panels', async () => {
+    // Invalidate readers before the windows are reused for a new question.
+    const previous = await currentRound()
+    if (previous) await browser.storage.session.set({ [ROUND]: { ...previous, id: '' } })
     const panels = await showPanels(host, platforms, await areaOf(windowId))
     const failed: PanelFailure[] = []
     let firstFailed: number | undefined
@@ -147,35 +151,55 @@ export async function askInPanels(
       }
     }
     const sent = panels.filter(p => !failed.some(f => f.platform === p.platform))
-    await setRound(host, sent.length >= 2 ? sent : []).catch(e => console.warn('评审栏加载失败', e))
+    await setRound(host, sent, roundId).catch(e => console.warn('评审栏加载失败', e))
     if (firstFailed !== undefined) await browser.windows.update(firstFailed, { focused: true }).catch(() => {})
     return failed
   })
 }
 
-type Round = { id: string; panels: { platform: PlatformId; tabId: number }[] }
+type Panel = { platform: PlatformId; tabId: number }
+type Round = { id: string; panels: Panel[]; review?: Panel }
 const ROUND = 'reviewRound'
 
 async function currentRound() {
   return (await browser.storage.session.get(ROUND))[ROUND] as Round | undefined
 }
 
-async function setRound(host: AdapterHost, panels: Round['panels']) {
+async function setRound(host: AdapterHost, panels: Panel[], id: string = crypto.randomUUID()) {
   const previous = await currentRound()
-  const id = crypto.randomUUID()
   await browser.storage.session.set({ [ROUND]: { id, panels } })
   const judges = enabledOf(await readSettings())
   await Promise.allSettled([
     ...(previous?.panels ?? []).filter(old => !panels.some(p => p.tabId === old.tabId))
       .map(p => host.send(p.tabId, 'reviewBar', ['', []], { timeoutMs: 2000 })),
-    ...panels.map(p => host.send(p.tabId, 'reviewBar', [id, judges], { timeoutMs: 2500 })),
+    ...(panels.length >= 2 ? panels : []).map(p => host.send(p.tabId, 'reviewBar', [id, judges], { timeoutMs: 2500 })),
   ])
 }
 
-export function reviewPanels(host: AdapterHost, senderId: number, roundId: string, judge: PlatformId) {
+export async function trackSingle(id: string, panel: Panel) {
+  await browser.storage.session.set({ singleRound: { id, panels: [panel] } })
+}
+
+export async function panelReplies(host: AdapterHost, id: string) {
+  const read = async () => {
+    const { singleRound, reviewRound } = await browser.storage.session.get(['singleRound', ROUND])
+    return [singleRound, reviewRound].find(r => (r as Round | undefined)?.id === id) as Round | undefined
+  }
+  const round = await read()
+  if (!id || !round) throw Error('本轮已结束')
+  const rows = await Promise.all([...round.panels, ...(round.review ? [round.review] : [])].map(async panel => {
+    const reply = await host.replySnapshot(panel.tabId, panel.platform)
+      .catch(() => ({ text: '', done: false, error: '暂时无法读取模型页面' }))
+    return { platform: panel.platform, ...reply, review: panel === round.review }
+  }))
+  if (!await read()) throw Error('本轮已结束')
+  return rows
+}
+
+export function reviewPanels(host: AdapterHost, senderId: number | null, roundId: string, judge: PlatformId) {
   return oneAtATime('panels', async () => {
     const round = await currentRound()
-    if (!round || round.id !== roundId || !round.panels.some(p => p.tabId === senderId)) return '请从最新一轮分屏发起评审'
+    if (!round || round.id !== roundId || round.panels.length < 2 || (senderId !== null && !round.panels.some(p => p.tabId === senderId))) return '请从最新一轮分屏发起评审'
     if (!enabledOf(await readSettings()).includes(judge)) return '请先启用裁判平台'
     const responses = await Promise.all(round.panels.map(async p => ({
       name: platformById(p.platform).name,
@@ -191,6 +215,7 @@ export function reviewPanels(host: AdapterHost, senderId: number, roundId: strin
     if (tab.id === undefined) return '裁判会话打开失败'
     await host.ready(tab.id)
     await askInSite(host, judge, prompt, { tabId: tab.id })
+    await browser.storage.session.set({ [ROUND]: { ...round, review: { platform: judge, tabId: tab.id } } })
     return '已发送给 ' + platformById(judge).name
   })
 }

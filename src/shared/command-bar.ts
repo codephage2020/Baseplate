@@ -1,3 +1,16 @@
+import type { ContextSource } from './ipc'
+import type { OpenTab, Site } from './newtab'
+
+export interface BarPages {
+  tabs: OpenTab[]
+  sites: Site[]
+  enabled: string[]
+  sources: ContextSource[]
+  readings: Record<string, string[]>
+  nonce: string
+  theme: string
+}
+
 // The command bar: the new tab's box on any page, opened with ⌘⇧K, in a
 // closed shadow root so the page's styles cannot reach it. What is typed is
 // read the same way the new tab's box reads it (shared/box-query.ts): an
@@ -20,10 +33,9 @@ export type BarAsk =
 /** The bar's shortcut, as the manifest suggests it (the user may rebind it). */
 export const COMMAND_BAR_KEYS = { mac: 'Command+Shift+K', other: 'Ctrl+Shift+K' } as const
 
-/** Whether a keystroke is the bar's: ⌘⇧K (Ctrl+Shift+K), anywhere on the page. */
+/** Whether a keystroke is the bar's: Cmd/Ctrl+K with optional Shift, anywhere on the page. */
 export function isBarShortcut(event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
   if (event.altKey) return false
-  if (!event.shiftKey) return false
   return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
 }
 

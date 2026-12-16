@@ -35,6 +35,7 @@ export interface ChatChoices {
 
 /** One question asked of several platforms at once, each in its own panel window. */
 export interface AskPanelsRequest {
+  roundId?: string
   /** The window the question came from: the screen it is on is the one the panels are tiled over. */
   windowId?: number
   platforms: PlatformId[]

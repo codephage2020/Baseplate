@@ -1,16 +1,17 @@
+import { CommandLayer } from './newtab/CommandLayer'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ContextSource } from '../shared/ipc'
 import type { Site } from '../shared/newtab'
-import { OmniStage, type StageProps } from './OmniStage'
+import { OmniStage, type StageProps } from './newtab/OmniStage'
 import { AmbientDock } from './newtab/AmbientDock'
 import { DrawerLayer } from './newtab/DrawerLayer'
 import { QuickTools } from './newtab/QuickTools'
 
-export type { NewChat } from './OmniStage'
+export type { NewChat } from './newtab/OmniStage'
 
-type Props = Omit<StageProps, 'dock' | 'sourcesOpen'> & { drawer?: ReactNode; pins?: Site[]; recent?: () => Promise<Site[]> }
+type Props = Omit<StageProps, 'dock' | 'sourcesOpen'> & { commandOpen?: boolean; closeCommand?: () => void; drawer?: ReactNode; bookmarks?: ReactNode; pins?: Site[]; recent?: () => Promise<Site[]> }
 
-export function Home({ drawer, pins = [], recent, ...stage }: Props) {
+export function Home({ commandOpen, closeCommand, drawer, bookmarks, pins = [], recent, ...stage }: Props) {
   const { context, tools, web } = stage
   const [sourcesOpen, setSourcesOpen] = useState<ContextSource[]>([])
   useEffect(() => {
@@ -22,14 +23,21 @@ export function Home({ drawer, pins = [], recent, ...stage }: Props) {
     return () => { live = false; window.removeEventListener('focus', refresh) }
   }, [context])
 
-  return <OmniStage {...stage} sourcesOpen={sourcesOpen}
-    dock={({ summarize, recipients, selectTask, toolsAvailable }) => (drawer || tools) && (
+  return <>
+    {commandOpen && closeCommand && <CommandLayer close={closeCommand}>
+      <OmniStage {...stage} layout="center" draft="" header={null} footer={null} sourcesOpen={sourcesOpen}
+        overlay={{ close: closeCommand }} pins={pins} dock={() => null}
+        onStart={(...args) => { closeCommand(); stage.onStart(...args) }}/>
+    </CommandLayer>}
+    <div className="flex min-w-0 flex-1" inert={commandOpen}>
+    <OmniStage {...stage} pins={pins} sourcesOpen={sourcesOpen}
+    dock={({ summarize, recipients, selectTask, toolsAvailable }) => !stage.zen && (drawer || bookmarks || tools || pins.length > 0) && (
       <AmbientDock recipients={recipients} recent={recent} sources={sourcesOpen} pins={pins} resume={web?.switchTab} summarize={summarize}>
-        <DrawerLayer>{close => <>
+        <DrawerLayer sites={drawer} bookmarks={bookmarks}>{close => <>
           {tools && toolsAvailable && <QuickTools reader={tools.reader} onChoose={next => { selectTask(next); close() }} />}
-          {drawer}
         </>}</DrawerLayer>
       </AmbientDock>
     )}
   />
+  </div></>
 }

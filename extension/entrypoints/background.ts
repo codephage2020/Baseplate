@@ -36,7 +36,7 @@ import { addSite, siteFromMenu } from '../lib/sites'
 import { urlOf } from '../../src/shared/newtab'
 import { commandBar } from '../lib/command-bar'
 import { answeredOnSite, askInSite } from '../lib/sender'
-import { askInPanels as askPanels, reviewPanels } from '../lib/panel-windows'
+import { askInPanels as askPanels, reviewPanels, trackSingle, panelReplies } from '../lib/panel-windows'
 import { relayFromSite } from '../lib/relay-bridge'
 import { learnEngine } from '../lib/search-engine'
 import { answerFrom, choicesKey, NOTHING, type Remembered } from '../lib/choices-cache'
@@ -114,6 +114,7 @@ function panelsOf(value: unknown): (Omit<AskPanelsRequest, 'attachments'> & { at
   if (typeof request.text !== 'string' || !request.text.trim()) return null
   const options = typeof request.options === 'object' && request.options !== null ? (request.options as Partial<Record<PlatformId, ChatOptions>>) : undefined
   return {
+    ...('roundId' in request && typeof request.roundId === 'string' ? { roundId: request.roundId } : {}),
     ...(typeof request.windowId === 'number' ? { windowId: request.windowId } : {}),
     platforms: request.platforms,
     text: request.text,
@@ -324,13 +325,20 @@ const handlers: Record<string, (...args: never[]) => unknown> = {
     const ask = startOf(start)
     if (!ask) return false
     if (!answeredOnSite(ask.platforms)) return false
+    let tabId: number | undefined
     await askInSite(host, ask.platforms[0], ask.text, {
+      onTab: id => { tabId = id },
       options: ask.options?.[ask.platforms[0]],
       attachments: attachmentsOf(ask.attachments),
       health,
     })
+    const id = (start as { roundId?: string }).roundId
+    if (typeof id === 'string' && tabId !== undefined) await trackSingle(id, { tabId, platform: ask.platforms[0] })
     return true
   },
+  panelReplies: (id: unknown) => typeof id === 'string' && id ? panelReplies(host, id) : [],
+  reviewPanels: (id: unknown, judge: unknown) => typeof id === 'string' && id && isPlatformId(judge)
+    ? reviewPanels(host, null, id, judge) : '无效评审请求',
   answeredOnSite: async (platforms: unknown): Promise<boolean> =>
     Array.isArray(platforms) && platforms.every(isPlatformId) ? answeredOnSite(platforms) : false,
   // Several platforms at once: a real window each, tiled, its new chat typed
@@ -495,6 +503,20 @@ export default defineBackground(() => {
     return true
   })
 
+  // A web-accessible frame must prove it came from our isolated launcher
+  // before accepting input. Tokens are single-use and bound to the host tab.
+  const barTokens = new Map<number, string>()
+  browser.tabs.onRemoved.addListener(id => { barTokens.delete(id) })
+  browser.runtime.onMessage.addListener((message, sender, reply) => {
+    const msg = message as { kind?: string; nonce?: string }
+    if (msg?.kind !== 'verify-command' || sender.url !== browser.runtime.getURL('/command.html') ||
+        !sender.tab?.id || !sender.frameId) return false
+    const ok = !!msg.nonce && barTokens.get(sender.tab.id) === msg.nonce
+    if (ok) barTokens.delete(sender.tab.id)
+    reply(ok)
+    return false
+  })
+
   // A page's command bar asks what is around it: the tabs of its window and the
   // browser's frequent sites, which a content script cannot read itself.
   browser.runtime.onMessage.addListener((message, sender, reply) => {
@@ -505,8 +527,11 @@ export default defineBackground(() => {
       const enabled = enabledOf(await readSettings())
       const chars = new Set(sources.map(s => s.title).join('').match(/\p{Script=Han}/gu) ?? [])
       const readings = Object.fromEntries([...chars].map(c => [c, polyphonic(c, { toneType: 'none', type: 'array', v: true })[0]]))
+      const nonce = crypto.randomUUID()
+      if (sender.tab?.id) barTokens.set(sender.tab.id, nonce)
       reply({
-        sources, enabled, readings,
+        nonce, sources, enabled, readings,
+        theme: ((await browser.storage.local.get('newtab')).newtab as { theme?: string } | undefined)?.theme ?? 'system',
         tabs: sources.flatMap(s => s.group ? [] : s.pages),
         sites: sites.map((site) => ({ title: site.title, url: site.url })),
       })

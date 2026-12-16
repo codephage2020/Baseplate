@@ -1,9 +1,10 @@
-import { ChevronDown } from 'lucide-react'
+import { Kbd } from '../Kbd'
+import { Columns2 } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import type { Attachment, ChatChoices, ChatOptions, ContextApi, ContextSource } from '../shared/ipc'
-import type { Platform, PlatformId } from '../shared/platforms'
-import { kindOf } from '../shared/files'
+import type { Attachment, ChatChoices, ChatOptions, ContextApi, ContextSource } from '../../shared/ipc'
+import type { Platform, PlatformId } from '../../shared/platforms'
+import { kindOf } from '../../shared/files'
 import {
   boxTargets,
   decideEnter,
@@ -15,29 +16,29 @@ import {
   targetUrl,
   typedScope,
   normalizeHostDots,
-  scopeOf,
-  scopeSearch,
   BUILTIN_SOURCES,
   type BoxAction,
   type BoxPicks,
   type BoxTarget,
   type SearchScope,
-} from '../shared/box-query'
-import type { SearchSource } from '../shared/search-scopes'
-import { urlOf, type EngineSuggestions, type LayoutId, type OpenTab, type Places, type Site } from '../shared/newtab'
-import { commandArgument, type BoxCommand } from '../shared/commands'
-import { wantsReadings, type Readings } from '../shared/pinyin'
-import { ChatExtras, readFiles } from './ChatExtras'
-import { Button } from './components/ui/button'
-import { Choice } from './settings/Choice'
-import { Composer, type ComposerHandle } from './Composer'
-import { promptFor, toolInfo, type Task, type PageReader } from './newtab/QuickTools'
+} from '../../shared/box-query'
+import type { SearchSource } from '../../shared/search-scopes'
+import { urlOf, type EngineSuggestions, type LayoutId, type OpenTab, type Places, type Site } from '../../shared/newtab'
+import { commandArgument, type BoxCommand } from '../../shared/commands'
+import { wantsReadings, type Readings } from '../../shared/pinyin'
+import { ChatExtras, readFiles } from '../ChatExtras'
+import { Button } from '../components/ui/button'
+import { OmniBox, type ComposerHandle } from './OmniBox'
+import { promptFor, toolInfo, type Task, type PageReader } from './QuickTools'
 import { cn } from '@/lib/utils'
-import { TargetMark, targetContrast, rowId, SuggestionRows, TargetPicker, siteIconOf, type DisplayRow } from './BoxRows'
-import { PlatformMark } from './PlatformMark'
-import { mentionAt, contextMatches, contextPrompt, clipboardSource, nextPreset, boxIntent } from '../shared/box-query'
+import { TargetMark, targetContrast, rowId, SuggestionRows, TargetPicker, type DisplayRow } from '../BoxRows'
+import { PlatformMark } from '../PlatformMark'
+import { mentionAt, contextMatches, contextPrompt, clipboardSource, nextPreset, boxIntent } from '../../shared/box-query'
 
 export interface StageProps {
+  zen?: boolean
+  pins?: Site[]
+  overlay?: { close(): void; initial?: ContextSource; submit?(platforms: PlatformId[], text: string, sources: ContextSource[], clipboard: string): Promise<void> }
   platforms: readonly Platform[]
   favicons: Partial<Record<PlatformId, string>>
   /** Text to start from: a question carried in from the browser's bar. */
@@ -60,7 +61,7 @@ export interface StageProps {
     command?(command: BoxCommand, argument: string): void
     switchTab?(id: number): void
   }
-  header?: ReactNode | ((chosen: PlatformId[], site: { key: string; icon: string } | null) => ReactNode)
+  header?: ReactNode
   footer?: ReactNode
   sourcesOpen: ContextSource[]
   dock(actions: {
@@ -70,7 +71,6 @@ export interface StageProps {
     toolsAvailable: boolean
   }): ReactNode
   context?: ContextApi
-  aboveBox?: (chosen: PlatformId[], site: { key: string; icon: string } | null) => ReactNode
   layout?: LayoutId
 }
 
@@ -102,6 +102,7 @@ function rememberedTarget(): string | null {
 }
 
 function store(key: string, value: string) {
+  if (window !== window.top) return
   try {
     localStorage.setItem(key, value)
   } catch {
@@ -130,7 +131,7 @@ interface Jump {
 }
 
 /** A single target mark, an input, and everything else only when called for. */
-export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, draft = '', platform, onStart, web, tools, header, footer, aboveBox, layout = 'center' }: StageProps) {
+export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context, platforms, favicons, draft = '', platform, onStart, web, tools, header, footer, layout = 'center' }: StageProps) {
   const usable = platforms
   const [text, setText] = useState(draft)
   const [activeTask, setTask] = useState<Task | null>(null)
@@ -147,13 +148,13 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
   const [found, setFound] = useState<{ tabs: OpenTab[]; sites: Site[]; hidden: string[] }>({ tabs: [], sites: [], hidden: [] })
   const [multi, setMulti] = useState(false)
   const [picked, setPicked] = useState<PlatformId[]>(() => {
-    const start = platform ? [platform] : rememberedPick()
+    const start = platform ? [platform] : overlay?.submit ? [] : rememberedPick()
     const valid = start.filter((id) => usable.some((p) => p.id === id))
     return valid.length ? valid : usable.slice(0, 1).map((p) => p.id)
   })
   const [targetId, setTargetId] = useState(() => {
     const available = targetsFor(usable, BUILTIN_SOURCES, !!web)
-    const wanted = platform ? `ai:${platform}` : rememberedTarget()
+    const wanted = overlay?.submit ? 'ai:' + picked[0] : platform ? `ai:${platform}` : rememberedTarget()
     if (wanted && available.some((target) => target.id === wanted)) return wanted
     const ai = picked[0] && `ai:${picked[0]}`
     return ai && available.some((target) => target.id === ai) ? ai : (available[0]?.id ?? '')
@@ -186,14 +187,14 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     if (!web?.suggest) return
     void web.suggest().then(setFound, () => setFound({ tabs: [], sites: [], hidden: [] }))
   }, [web])
-  const [pills, setPills] = useState<ContextSource[]>([])
+  const [pills, setPills] = useState<ContextSource[]>(overlay?.initial ? [overlay.initial] : [])
   const [clipboard, setClipboard] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [edit, setEdit] = useState<{ value: string; caret: number }>()
   const mention = !task && !scope ? mentionAt(text, edit?.value === text ? edit.caret : text.length) : null
   const query = text.trim()
-  const question = () => task ? promptFor(task, query) : query
+  const question = () => task ? promptFor(task, query) : query || (pills.length ? '请总结所附资料并标注来源。' : '')
   const [picks, setPicks] = useState<BoxPicks>({})
   const boxPicksOf = web?.picks
   useEffect(() => {
@@ -207,20 +208,8 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     void sourcesOf().then(setSources, () => setSources(BUILTIN_SOURCES))
   }, [sourcesOf])
   const targets = targetsFor(usable, sources, !!web)
-  const intended = boxIntent(text, !!pills.length || !!mention || !!task)
+  const intended = boxIntent(text, !!pills.length || !!mention || !!task || multi)
   const currentTarget = targets.find((target) => target.id === targetId) ?? targets[0]
-  // A site or engine the box is aimed at — or a site scope it has pinned, which
-  // leads: its key and shipped icon, for the ASCII mark made from the icon
-  // (null for a platform or a local scope, which has no mark of its own).
-  const aimed = currentTarget && currentTarget.kind !== 'ai'
-    ? { key: currentTarget.kind === 'engine' ? currentTarget.engine.id : currentTarget.source.key, icon: siteIconOf(currentTarget) }
-    : null
-  const scoped = !scope?.local
-    ? targets.find((target): target is Extract<BoxTarget, { kind: 'site' }> => target.kind === 'site' && target.source.key === scope?.key)
-    : undefined
-  const siteMark = scoped
-    ? { key: scoped.source.key, icon: siteIconOf(scoped) }
-    : aimed
   useEffect(() => {
     if (targets.some((target) => target.id === targetId)) return
     const remembered = rememberedTarget()
@@ -264,7 +253,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
   const readChoices = (id: PlatformId, model?: string) =>
     void window.baseplate.chatChoices(id, model).catch(() => UNREAD).then((c) => setChoices((s) => ({ ...s, [id]: c })))
   useEffect(
-    () => window.baseplate.onChoices(({ platform, model, choices: read }) => {
+    () => window.baseplate?.onChoices(({ platform, model, choices: read }) => {
       setChoices((s) => {
         const shown = s[platform]
         if (!shown) return s
@@ -299,7 +288,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
   useEffect(() => {
     const wanted = new Set(chosen)
     setChoices((s) => Object.fromEntries(Object.entries(s).filter(([id]) => wanted.has(id as PlatformId))))
-    for (const id of chosen) readChoices(id)
+    if (window.baseplate) for (const id of chosen) readChoices(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosenKey])
   const single = chosen.length === 1 ? chosen[0] : undefined
@@ -362,7 +351,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     return words.some((word) => word.startsWith(normalizedAt) || (normalizedAt.length > 1 && word.includes(normalizedAt)))
   })
   const [atPick, setAtPick] = useState(0)
-  const matches = mention && context ? contextMatches([
+  const matches = mention && (context || overlay?.submit) ? contextMatches([
     ...sourcesOpen.filter(s => s.current), clipboardSource, ...sourcesOpen.filter(s => !s.current),
   ], mention.query, readings)
     .filter(s => !pills.some(p => p.key === s.key)) : []
@@ -448,7 +437,10 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     return true
   }
 
-  const address = web && !pills.length && !task && !scope ? urlOf(normalizeHostDots(text)) : null
+  const auto = web && currentTarget?.kind === 'ai' && !pills.length && !task && !scope && !multi && !files.length && !localWords
+  const pin = auto && query.length >= 2 ? pins.find(p => p.title.toLowerCase().startsWith(query.toLowerCase())) : undefined
+  const address = auto ? urlOf(normalizeHostDots(text)) ?? pin?.url ?? null : null
+  const search = auto && query && !address && intended === '搜索' && !query.startsWith('/') && !privateDraft
   const rows = web && !task && atQuery === null
     ? suggestionsFor({ text, pinnedLocal: scope?.local, ...found, ...pages, queries: askEngine ? engine.queries : [], engine: engine.engine, readings: readingsOf ? readings : null, picks: boxPicksOf ? picks : undefined, sources })
     : []
@@ -464,6 +456,14 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     }, TRANSITION_MS)
   }
   const submitContext = (asked: string[], words: string, extras: NewChat, sources: ContextSource[], clip = '') => {
+    setDismissed(true)
+    setSelected(null)
+    if (overlay?.submit) {
+      setBusy(true)
+      void overlay.submit(asked, words, sources.filter(s => s.key !== 'clipboard'), clip)
+        .catch(e => setError(String(e))).finally(() => setBusy(false))
+      return
+    }
     if (!sources.length) return onStart(asked, words, extras)
     if (!context) return setError('请重新启用标签页上下文或移除来源')
     setBusy(true)
@@ -484,6 +484,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
   }
   const executeTarget = (target: BoxTarget, words = question()) => {
     if (!words) return
+    if (target.kind === 'ai' && (overlay || web)) return ask(target, words)
     const url = targetUrl(target, words)
     startJump(target, url, `正在前往 ${target.name}`, () => {
       if (target.kind === 'ai') ask(target, words)
@@ -513,8 +514,10 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     executeTarget(currentTarget)
   }
 
-  const primary: BoxAction = task ? { type: 'ask' } : !currentTarget || !query
+  const primary: BoxAction = task || pills.length || files.length || (multi && !localWords && !scope && !query.startsWith('/')) ? { type: 'ask' } : !currentTarget || !query
     ? { type: 'none' }
+    : pin ? { type: 'open', url: pin.url }
+    : search ? { type: 'search', text: query }
     : web
       ? decideEnter({ text, scope, selected: -1, suggestions: rows, alt: false, sources })
       : { type: 'ask' }
@@ -539,7 +542,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
           ? '页面命令'
           : primary.type === 'ask' && multi
             ? names.join('、')
-            : currentTarget.name,
+            : search ? '网页搜索' : currentTarget.name,
       action: primary,
       target: primary.type === 'ask' ? currentTarget : undefined,
     }] : []),
@@ -564,6 +567,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
   const highlight = pickerShown ? -1 : displayRows.findIndex((row) => row.id === selected)
   const actionLabel = address
     ? '网址直达'
+    : search ? '网页搜索'
     : localWords?.kind === 'local'
       ? `只在${localWords.local.name}里找`
       : scope?.local
@@ -618,6 +622,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
 
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return false
+    if (busy && event.key === 'Enter') return true
     if (event.key === 'Tab' && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) return cyclePlatform(-1)
     if (task) {
       if (event.key === 'Escape') {
@@ -634,7 +639,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
         setAtPick((i) => (i + step + count) % count)
         return true
       }
-      if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) {
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.metaKey && !event.ctrlKey) {
         chooseMention()
         return true
       }
@@ -645,6 +650,11 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
         return true
       }
       return false
+    }
+    if (event.key === 'Backspace' && !text && pills.length) {
+      if (pills.at(-1)?.key === 'clipboard') setClipboard('')
+      setPills(pills.slice(0,-1))
+      return true
     }
     if (event.key === 'Escape') {
       if (choosing) {
@@ -663,6 +673,8 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
         setDismissed(true)
         return true
       }
+      if (overlay) { overlay.close(); return true }
+      if (zen) return false
       if (text) {
         setText('')
         return true
@@ -680,6 +692,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
         return true
       }
       const preset = nextPreset(usable.map(p => p.id), chosen)
+      if (!preset.length && !scope) return cyclePlatform(1)
       if (preset.length && !scope) {
         rememberTarget('ai:' + preset[0])
         store(LAST_PICK, JSON.stringify(preset))
@@ -688,6 +701,10 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
         setMulti(true)
         setChoosing(false)
       }
+      return true
+    }
+    if (event.key === 'Enter' && event.shiftKey && search && currentTarget?.kind === 'ai') {
+      executeTarget(currentTarget)
       return true
     }
     if (!web || event.shiftKey) return false
@@ -741,8 +758,6 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
   }, [])
 
   const places = web ? LAYOUT_PLACES[layout] : LAYOUT_PLACES.center
-  const heading = typeof header === 'function' ? header(chosen, siteMark) : (header ?? <h1 className="mb-5 text-base font-semibold tracking-tight">有什么可以帮你？</h1>)
-  const headerShown = header !== undefined
   const targetStyle = currentTarget ? {
     '--target-color': currentTarget.color,
     '--target-soft': `${currentTarget.color}24`,
@@ -754,7 +769,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     if (!c) return !single || !!query
     return c.models.length > 1 || c.efforts.length > 0 || (single && (c.model || options[id]?.model))
   })
-  const showExtras = !scope && currentTarget?.kind === 'ai' && (
+  const showExtras = !overlay?.submit && !scope && currentTarget?.kind === 'ai' && (
     files.length > 0 || (!localFilter && !address && !query.startsWith('/') && (filesAllowed || hasControls))
   )
   // The box names its aim itself — including a pin, which changes the aim more
@@ -775,18 +790,15 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
     : localFilter ? primary.type === 'scope' ? '锁定' : '打开'
     : address ? '前往'
     : scope || currentTarget?.kind === 'site' ? '站内搜'
-    : currentTarget?.kind === 'engine' ? '搜索'
+    : search || currentTarget?.kind === 'engine' ? '搜索'
     : '提问'
   // One platform or several, on the box itself: the switch the page is asked
   // for most often is not a thing to find in a panel's foot.
   const modeSwitch = usable.length > 1 && (
-    <span className="shrink-0 self-center">
-      <Choice
-        label="问几家"
-        value={multi ? 'many' : 'one'}
-        options={[{ id: 'one', label: '一家' }, { id: 'many', label: '多家' }]}
-        onValueChange={(value) => setMultiMode(value === 'many')}
-      />
+    <span role="group" aria-label="问几家" className="ml-auto">
+      <button type="button" aria-label={multi ? '一家' : '多家'} aria-pressed={multi} onClick={() => setMultiMode(!multi)}>
+        <Columns2 size={12}/>{multi ? '退出对比' : '多平台对比'}
+      </button>
     </span>
   )
 
@@ -801,14 +813,13 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
 
   const box = (
     <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
-      {places.headingOverBox && heading}
-      {!headerShown && aboveBox?.(chosen, siteMark)}
+      {places.headingOverBox && header}
       <div className="relative">
-        <Composer
-          allowEmpty={!!task?.sources.length}
-          className={cn('backdrop-blur-xl transition-shadow', query && (intended === 'AI' ? 'intent-ai' : 'intent-direct'))}
+        <OmniBox
+          allowEmpty={!!task?.sources.length || !!pills.length}
+          className={cn('backdrop-blur-xl transition-shadow', (query || pills.length) && (address ? 'intent-direct' : search ? 'intent-search' : 'intent-ai'))}
           context={pills.length ? <div className="flex flex-wrap gap-1 px-3 pt-3">
-            {pills.map(p => <button key={p.key} title={p.pages.map(page => page.url).join('\n')} className="max-w-48 truncate rounded-full bg-(--target-soft) px-3 py-1 text-xs hover:bg-muted" onClick={() => {
+            {pills.map(p => <button key={p.key} title={p.pages.map(page => page.url).join('\n')} className="context-pill max-w-48 truncate" onClick={() => {
               setPills(prev => prev.filter(item => item.key !== p.key))
               if (p.key === 'clipboard') setClipboard('')
               setError('')
@@ -836,6 +847,7 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
           }}
           onKey={onKey}
           sendLabel={sendLabel}
+          badge={sendLabel === '提问' ? multi ? '对比' : '问 ' + currentTarget?.name : address ? '直达' : sendLabel}
           leading={scope ? (
             // A pinned scope replaces the target switch in the toolbar:
             // a small mark and a way out — the scope's own mark for a site
@@ -860,6 +872,12 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
             </span>
           ) : (
             <>
+              {(context || overlay?.submit) && <button type="button" onClick={() => {
+                setText(mention ? mention.rest : (text && !/\s$/.test(text) ? text + ' ' : text) + '@')
+                setChoosing(false)
+                setAtPick(0)
+                composer.current?.focus()
+              }}>@ 上下文</button>}
               {currentTarget && (
                 <Button
                   variant="ghost"
@@ -875,19 +893,20 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
                     composer.current?.focus()
                   }}
                 >
-                  <TargetMark target={currentTarget} size={22} favicon={currentTarget.kind === 'ai' ? favicons[currentTarget.platform.id] : undefined} />
-                  <span className="max-w-44 truncate @max-[390px]:hidden">{multi ? names.join('、') : currentTarget.name}</span>
-                  <ChevronDown className="size-3 text-muted-foreground" />
+                  <i className="size-2 shrink-0 rounded-full bg-(--target-color)"/>
+                  <span className="max-w-44 truncate">{multi ? names.join('、') : currentTarget.name}</span>
+                  <Kbd>Tab</Kbd>
                 </Button>
               )}
-              {modeSwitch}
+              {search && <button type="button" className="ml-auto" onClick={() => currentTarget && executeTarget(currentTarget)}>⇧ Enter 问 AI</button>}
+              {!search && modeSwitch}
             </>
           )}
           onSend={() => enter(highlight, false)}
-          onSendAlt={web && !pills.length && currentTarget?.kind === 'ai' && !scope && !task && !localFilter && !address && !query.startsWith('/') && atQuery === null ? () => web.search(query) : undefined}
+          onSendAlt={web && !search && !multi && !pills.length && currentTarget?.kind === 'ai' && !scope && !task && !localFilter && !address && !query.startsWith('/') && atQuery === null ? () => web.search(query) : undefined}
           rows={web ? 1 : draft ? 8 : 3}
           disabled={busy || (!!localFilter && primary.type === 'none') || !currentTarget || (currentTarget.kind === 'ai' && (chosen.length === 0 || filesRefused))}
-          placeholder={task ? toolInfo(task).hint : tools && !scope && !multi && currentTarget?.kind === 'ai' ? '问 AI、搜索网页，或输入网址' : placeholder}
+          placeholder={task ? toolInfo(task).hint : web && (context || overlay?.submit) && !scope && !multi && currentTarget?.kind === 'ai' ? '搜索网页、直接提问，或键入 @ 挂载标签页上下文…' : placeholder}
           onFiles={filesAllowed ? (dropped) => void readFiles(dropped).then((read) => setFiles((f) => [...f, ...read])) : undefined}
         />
         {/* What some targets add unfolds under the box, in a strip of the
@@ -956,10 +975,20 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
         </AnimatePresence>
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
-      {web && <div className="stage-hint mx-auto mt-2 flex w-fit justify-center gap-3 rounded-full px-3 py-1 text-xs">
-        <span className={cn(query && 'font-semibold')}>{busy ? '正在读取来源…' : query || pills.length ? intended : '@ 引用网页或剪贴板'}</span>
-        <span>Tab 切换模型组</span>
-      </div>}
+      {busy && <p role="status">正在读取来源…</p>}
+      {web && !overlay && !zen && !task && !text && !pills.length && !scope && !pickerShown && (
+        <div className="samples">
+          {['rust tokio 教程', '@', 'github.com/apache/arrow-rs'].map((value, i) =>
+            <button key={value} onClick={() => {
+              setMultiMode(false)
+              if (currentTarget?.kind !== 'ai' && chosen[0]) setTargetId('ai:' + chosen[0])
+              const pr = sourcesOpen.find(s => !s.group && s.pages.some(p => /\/pull\/\d+/.test(p.url)))
+              if (i === 1 && pr) void attach(pr, '帮我总结核心改动')
+              else setText(value)
+              composer.current?.focus()
+            }}>{['搜索 · rust tokio 教程', '@PR 帮我总结核心改动', '直达 · github.com/apache/arrow-rs'][i]}</button>)}
+        </div>
+      )}
       <AnimatePresence>
         {displayRows.length > 0 && !pickerShown && (
           <SuggestionRows displayRows={displayRows} address={address} currentTarget={currentTarget} actionLabel={actionLabel}
@@ -1026,9 +1055,9 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
 
   return (
     <main className={cn('min-h-0 w-full flex-1', places.main)} data-layout={layout}>
-      {places.headingUp && heading}
+      {places.headingUp && header}
       {box}
-      {dock({
+      {!overlay && dock({
         recipients: names.join('、'),
         summarize: group => {
           if (!busy && chosen.length) submitContext(chosen, '请汇总各标签页的要点、分歧和待办，并标注来源。', { options: picksOf(chosen, options) }, [group])
@@ -1042,8 +1071,8 @@ export function OmniStage({ dock, sourcesOpen, context, platforms, favicons, dra
 
 const LAYOUT_PLACES: Record<LayoutId, { main: string; box: string; headingUp: boolean; headingOverBox: boolean }> = {
   center: {
-    main: 'flex flex-col items-center justify-center-safe overflow-y-auto py-12',
-    box: 'mb-[8vh] w-[min(720px,calc(100%-32px))] text-center [&>h1]:text-center',
+    main: 'omni-stage flex flex-col items-center overflow-y-auto',
+    box: 'w-[min(672px,calc(100%-32px))] text-center [&>h1]:text-center',
     headingUp: false,
     headingOverBox: true,
   },

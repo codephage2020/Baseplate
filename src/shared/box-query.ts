@@ -513,7 +513,7 @@ export function nextPreset(enabled: string[], chosen: string[]) {
 }
 
 export function boxIntent(text: string, attached: boolean) {
-  if (attached || mentionAt(text)) return 'AI'
+  if (!text.trim() || attached || mentionAt(text)) return 'AI'
   if (urlOf(normalizeHostDots(text))) return '直达'
-  return text.trim().length >= 20 || /[?？\n]|怎么|如何|为什么|请|总结|解释|^(what|why|how|when|who|can you)\b/i.test(text.trim()) ? 'AI' : '直达'
+  return text.trim().length > 18 || /[?？\n]|怎么|如何|为什么|请|总结|解释|什么|帮我|分析|比较|对比|翻译|写一|找出|^(what|why|how|when|who|explain|write|fix|can you)\b/i.test(text.trim()) ? 'AI' : '搜索'
 }

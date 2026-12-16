@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { BAR_EDGE, BAR_WIDTH, barBox, barKey, isBarShortcut, withScope } from '../src/shared/command-bar'
 
 describe('the command bar', () => {
-  it('opens on ⌘⇧K (Ctrl+Shift+K) and on nothing else', () => {
+  it('opens on Cmd/Ctrl+K and the registered Shift variant', () => {
     const key = (over: Partial<Parameters<typeof isBarShortcut>[0]>) => ({ key: 'k', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...over })
     expect(isBarShortcut(key({ metaKey: true, shiftKey: true }))).toBe(true)
     expect(isBarShortcut(key({ ctrlKey: true, shiftKey: true }))).toBe(true)
     expect(isBarShortcut(key({ metaKey: true, shiftKey: true, key: 'K' }))).toBe(true)
-    // ⌘K is the page's own, a plain K is typing, and ⌘⌥⇧K is something else.
-    expect(isBarShortcut(key({ metaKey: true }))).toBe(false)
+    expect(isBarShortcut(key({ metaKey: true }))).toBe(true)
     expect(isBarShortcut(key({}))).toBe(false)
     expect(isBarShortcut(key({ metaKey: true, shiftKey: true, altKey: true }))).toBe(false)
   })

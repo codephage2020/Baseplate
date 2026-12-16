@@ -1,7 +1,7 @@
 // The adapter in a site's own page: the DOM work in src/page, driven over
 // runtime messages by the service worker.
 // It runs in an isolated world and never sends anything to the site itself.
-import { latestReply } from '../../src/page/latest-reply'
+import { replySnapshot } from '../../src/page/latest-reply'
 import { browser } from 'wxt/browser'
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import type { PageFile } from '../../src/shared/adapter'
@@ -28,15 +28,39 @@ function install(platform: Platform): void {
   let current: Selectors = BUNDLED_SELECTORS.platforms[platform.id as SitePlatformId]
   const sel = () => current
   let bar: HTMLElement | undefined
+  // Some adapters expose no stop button. Wait for a quiet interval on
+  // those pages, including when a review is launched from a panel itself.
+  let lastText = ''
+  let changedAt = 0
+  const snapshot = () => {
+    const result = replySnapshot(sel())
+    if (sel().streaming || sel().stop) return result
+    if (lastText !== result.text) {
+      lastText = result.text
+      changedAt = performance.now()
+    }
+    return { ...result, done: result.done && performance.now() - changedAt >= 3000 }
+  }
   const ops = {
-    latestReply: async () => latestReply(sel()),
+    replySnapshot: async () => snapshot(),
+    latestReply: async () => {
+      const first = snapshot()
+      if (first.done) return first.text
+      if (!first.text || sel().streaming || sel().stop) return null
+      await new Promise(resolve => setTimeout(resolve, 3050))
+      const final = snapshot()
+      return final.done && final.text === first.text ? final.text : null
+    },
     reviewBar: async (round: string, judges: string[]) => {
       bar?.remove()
       if (round) bar = reviewBar(round, judges)
     },
     diagnose: async () => diagnose(platform, sel()),
     focusComposer: async () => focusComposer(sel()),
-    submit: async () => submit(sel()),
+    submit: async () => {
+      lastText = ''
+      return submit(sel())
+    },
     choices: async (_model?: string) => readChoices(sel(), _model),
     choose: async (options: { model?: string; effort?: string }) => applyChoices(sel(), options),
     attach: async (files: PageFile[]) => attachFiles(sel(), files, () => sendReady(sel())),
@@ -144,17 +168,17 @@ function reviewBar(round: string, judges: string[]) {
   const root = host.attachShadow({ mode: 'closed' })
   const style = document.createElement('style')
   style.textContent = `
-    section {font:13px/1.5 system-ui;color:#182f4a;background:#f8fbfff2;border:1px solid #52677933;
+    section {font:13px/1.5 system-ui;color-scheme:light dark;color:light-dark(#18181b,#f4f4f5);background:light-dark(#ffffffd1,#18181bd9);border:1px solid #8883;
       border-radius:16px;padding:5px 9px;box-shadow:0 5px 24px #1226411a;backdrop-filter:blur(18px);width:max-content;max-width:88vw}
     select,button {font:inherit;color:inherit;background:transparent;border:none;cursor:pointer;padding:4px}
-    button:hover {background:#dfeafb;border-radius:8px} output {display:block;white-space:normal;max-width:280px}
+    button:hover {background:#8882;border-radius:8px} output {display:block;white-space:normal;max-width:280px}
   `
   const strip = document.createElement('section')
   const judge = document.createElement('select')
   judge.setAttribute('aria-label', '裁判模型')
   for (const p of SITE_PLATFORMS) if (judges.includes(p.id)) judge.add(new Option(p.name, p.id))
   const run = document.createElement('button')
-  run.textContent = '交叉评审 / 综合结论'
+  run.textContent = '⚡ 一键交叉评审'
   const dismiss = document.createElement('button')
   dismiss.textContent = '×'
   dismiss.setAttribute('aria-label', '关闭评审栏')

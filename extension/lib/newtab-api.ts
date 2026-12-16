@@ -30,6 +30,7 @@ import {
   type PictureChoice,
   type EngineSuggestions,
   type NewTabApi,
+  type PanelReply,
   type NewTabPrefs,
   type OpenTab,
   type Places,
@@ -39,6 +40,15 @@ import { bingPictureUrl, dayKey, readPictureChoice } from '../../src/shared/pict
 
 /** Enough of each for the box's eight rows, after open tabs take their share. */
 const PLACE_LIMIT = 8
+
+// Site editors require focus to submit. Bring the initiating extension tab
+// back once the real pages have accepted the question.
+async function returnToStage() {
+  const tab = await browser.tabs.getCurrent().catch(() => undefined)
+  if (tab?.id === undefined) return
+  await browser.tabs.update(tab.id, { active: true }).catch(() => {})
+  await browser.windows.update(tab.windowId, { focused: true }).catch(() => {})
+}
 
 /** A page the box can open, once each: not a folder, a bookmarklet or a browser page. */
 function webPages(items: readonly { title?: string; url?: string }[]): Site[] {
@@ -407,22 +417,33 @@ export function createNewTabApi(): NewTabApi {
     },
 
     async askInSite(start) {
-      return call('askInSite', {
+      const sent = await call('askInSite', {
         ...start,
         // Storage and messages hold JSON: the files' bytes go as base64.
         ...(start.attachments ? { attachments: start.attachments.map((a) => ({ ...a, data: base64(a.data) })) } : {}),
-      }) as Promise<boolean>
+      }) as boolean
+      if (sent && start.roundId) await returnToStage()
+      return sent
+    },
+
+    panelReplies: id => call('panelReplies', id) as Promise<PanelReply[]>,
+    async reviewPanels(id, judge) {
+      const status = await call('reviewPanels', id, judge) as string
+      if (status.startsWith('已发送')) await returnToStage()
+      return status
     },
 
     async askInPanels(request) {
       // The screen this window is on is the one the panels are tiled over.
       const window = await browser.windows.getCurrent().catch(() => undefined)
-      return call('askInPanels', {
+      const failed = await call('askInPanels', {
         ...request,
         ...(window?.id !== undefined ? { windowId: window.id } : {}),
         // Storage and messages hold JSON: the files' bytes go as base64.
         ...(request.attachments ? { attachments: request.attachments.map((a) => ({ ...a, data: base64(a.data) })) } : {}),
-      }) as Promise<PanelFailure[]>
+      }) as PanelFailure[]
+      if (!failed.length && request.roundId) await returnToStage()
+      return failed
     },
 
     answeredOnSite: (platforms) => call('answeredOnSite', platforms) as Promise<boolean>,

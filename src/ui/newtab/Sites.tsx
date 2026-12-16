@@ -1,3 +1,4 @@
+import { monogram } from './AmbientDock'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -244,6 +245,7 @@ function HistoryTiles({ recent, hidden, onImage }: { recent: Site[] | null; hidd
         <a
           key={site.url}
           href={site.url}
+          aria-label={site.title}
           title={site.title}
           className={cn(
             'flex min-w-0 max-w-[200px] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs',
@@ -267,21 +269,8 @@ const RADIUS_CLASS: Record<SiteRow['radius'], string> = { sharp: 'rounded-sm', s
 
 /** The icon's ground: bigger than the icon, a quiet surface, as the icon rows of the launcher pages have. */
 function IconGround({ site, size, radius, onImage }: { site: Site; size: (typeof SITE_SIZES)[number]; radius: SiteRow['radius']; onImage: boolean }) {
-  const icon = DEFAULT_SITES.find((item) => item.url === site.url)?.icon
-  return (
-    <span
-      className={cn(
-        'grid place-items-center border border-glass-border bg-glass-strong transition-transform duration-250 ease-spring group-hover:scale-[1.08] group-hover:-rotate-4',
-        icon && 'dark:bg-white',
-        RADIUS_CLASS[radius],
-      )}
-      style={{ width: size.tile, height: size.tile }}
-    >
-      {icon ? (
-        <img src={`/sites/${icon}.png`} width={size.icon} height={size.icon} alt="" draggable={false} />
-      ) : <Favicon url={site.url} size={size.icon} />}
-    </span>
-  )
+  return <span aria-hidden="true" className={cn('grid shrink-0 place-items-center bg-(--wash) font-mono text-xs font-bold', RADIUS_CLASS[radius])}
+    style={{ width: size.tile, height: size.tile }}>{monogram(site.title)}</span>
 }
 
 function SortableTile(props: {
@@ -320,6 +309,7 @@ function SortableTile(props: {
             and a quiet glass shows only under the pointer. */}
         <a
           href={site.url}
+          aria-label={site.title}
           title={site.title}
           className={cn(
             'flex flex-col items-center gap-2 rounded-md px-1.5 pt-3 pb-2.5 text-xs',
@@ -338,6 +328,7 @@ function SortableTile(props: {
           {showName && (
             <span data-over-water="" className={cn('w-full truncate text-center font-semibold', onImage ? 'text-over [text-shadow:0_1px_6px_var(--color-over-shade)]' : 'text-muted-foreground')}>
               {site.title}
+              <small className="block truncate font-mono text-2xs font-normal opacity-50">{URL.parse(site.url)?.hostname}</small>
             </span>
           )}
         </a>

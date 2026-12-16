@@ -73,17 +73,13 @@ describe('the water follows the appearance setting', () => {
     unmount()
   })
 
-  it('inverts the platforms\' marks with it, and not over a picture', async () => {
-    const marksFilter = async (prefs: Partial<NewTabPrefs>, background: string | null = null) => {
-      window.newtab = fakeNewTab(prefs, background)
+  it('paints the wave canvas in the chosen theme', async () => {
+    for (const theme of ['dark','light'] as const) {
+      window.newtab = fakeNewTab({ theme, backdrop: 'wave' })
       const { container, unmount } = render(<App />)
-      await waitFor(() => expect(container.querySelector('canvas[data-marks]')).toBeTruthy())
-      const filter = container.querySelector<HTMLCanvasElement>('canvas[data-marks]')!.style.filter
+      await waitFor(() => expect(container.querySelector('.new-tab')?.getAttribute('data-theme-mode')).toBe(theme))
+      expect(container.querySelector('.new-tab > canvas')).toBeTruthy()
       unmount()
-      return filter
     }
-    expect(await marksFilter({ theme: 'dark', backdrop: 'ocean' })).toBe('')
-    expect(await marksFilter({ theme: 'light', backdrop: 'ocean' })).toContain('invert')
-    expect(await marksFilter({ theme: 'light', backdrop: 'picture' }, 'blob:picture')).toBe('')
   })
 })

@@ -70,7 +70,7 @@ describe('the new tab layout', () => {
     await waitFor(() => expect(document.querySelector('main')?.dataset.layout).toBe('center'))
     // Nothing floats in the page's corners: the layout is set beside it, in
     // the settings column, and the page behind changes as it is picked.
-    await openSettingsFromEdge()
+    await openSettings()
     fireEvent.click(await screen.findByRole('button', { name: '新标签页' }))
     fireEvent.click(await screen.findByRole('button', { name: '分栏' }))
     await waitFor(() => expect(document.querySelector('main')?.dataset.layout).toBe('split'))
@@ -128,47 +128,28 @@ describe('the first paint', () => {
   })
 })
 
-describe('the platforms\' marks', () => {
-  /** The marks either side of the time, on its row, and any over the box. */
-  const marks = () => {
-    const row = document.querySelector('time')?.parentElement
-    const side = (cell?: Element | null) => cell?.querySelector<HTMLCanvasElement>('canvas[data-marks]')?.dataset.marks
-    const all = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-marks]')]
-    return {
-      left: side(row?.firstElementChild),
-      right: side(row?.lastElementChild),
-      over: all.filter((canvas) => !row?.contains(canvas)).map((canvas) => canvas.dataset.marks),
-    }
-  }
-
-  it('sit either side of the time, the first chosen on its right and the next on its left', async () => {
-    fakeNewTab({ backdrop: 'plain' })
+describe('the new tab stage', () => {
+  it('keeps the chosen platform in the box when the clock is hidden', async () => {
+    fakeNewTab({ widgets: {clock: false} })
     render(<App />)
-    await waitFor(() => expect(marks()).toEqual({ left: '', right: 'claude', over: [] }))
+    await screen.findByRole('textbox')
+    expect(screen.queryByRole('time')).toBeNull()
     showPlatforms()
     fireEvent.click(screen.getByTitle(/^DeepSeek/))
-    await waitFor(() => expect(marks()).toEqual({ left: '', right: 'deepseek', over: [] }))
-    showPlatforms()
-    fireEvent.click(screen.getByRole('button', { name: '多家' }))
-    fireEvent.click(screen.getByTitle(/^Kimi/))
-    await waitFor(() => expect(marks()).toEqual({ left: 'kimi', right: 'deepseek', over: [] }))
-    fireEvent.click(screen.getByTitle(/^Claude/))
-    await waitFor(() => expect(marks()).toEqual({ left: 'kimi', right: 'deepseek claude', over: [] }))
+    expect(screen.getByLabelText('切换平台，当前DeepSeek')).toBeTruthy()
   })
 
-  it('stay beside the time in every layout with a clock, with no water behind them too', async () => {
-    for (const layout of ['start', 'split'] as const) {
-      fakeNewTab({ layout, backdrop: 'plain' })
-      const { unmount } = render(<App />)
-      await waitFor(() => expect(marks()).toEqual({ left: '', right: 'claude', over: [] }))
-      unmount()
-    }
-  })
-
-  it('go over the box where there is no clock to sit beside', async () => {
-    fakeNewTab({ backdrop: 'plain', widgets: { ...DEFAULT_PREFS.widgets, clock: false } })
+  it('opens the shared command layer with Cmd+K and restores the draft on Escape', async () => {
+    fakeNewTab()
     render(<App />)
-    await waitFor(() => expect(marks()).toEqual({ left: undefined, right: undefined, over: ['claude'] }))
+    fireEvent.change(await screen.findByRole('textbox'), {target: {value: '草稿'}})
+    fireEvent.keyDown(window, {key: 'k', metaKey: true})
+    const layer = screen.getByRole('dialog', { name: '网页命令栏' })
+    const input = within(layer).getByRole('textbox')
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(input, {key: 'Escape'})
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByDisplayValue('草稿')).toBeTruthy()
   })
 })
 
@@ -179,7 +160,7 @@ describe('the ASCII water', () => {
     fakeNewTab({ backdrop: 'ocean', ocean: { fish: 0, surface: 1, splash: 3 } })
     render(<App />)
     await waitFor(() => expect(setOptions).toHaveBeenLastCalledWith({ fish: 0, surface: 0.5, splash: 1.7 }))
-    await openSettingsFromEdge()
+    await openSettings()
     fireEvent.click(await screen.findByRole('button', { name: '外观' }))
     fireEvent.click(within(screen.getByRole('group', { name: '鱼群' })).getByRole('button', { name: '少' }))
     await waitFor(() => expect(setOptions).toHaveBeenLastCalledWith({ fish: 0.5, surface: 0.5, splash: 1.7 }))
@@ -200,6 +181,7 @@ describe('AI tools on the new tab', () => {
     local.readPage = vi.fn()
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
+    fireEvent.click(screen.getByRole('button', {name: '快捷工具'}))
     await screen.findByRole('button', { name: '翻译' })
     expect(screen.queryByRole('button', { name: '总结网页' })).toBeNull()
     expect(local.readPage).not.toHaveBeenCalled()
@@ -211,6 +193,7 @@ describe('AI tools on the new tab', () => {
     api.readPage = vi.fn(async () => '月球的引力影响潮汐')
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
+    fireEvent.click(screen.getByRole('button', {name: '快捷工具'}))
     fireEvent.click(await screen.findByRole('button', { name: '总结网页' }))
     const item = await screen.findByRole('button', { name: /月球/ })
     expect(api.readPage).not.toHaveBeenCalled()
@@ -229,6 +212,7 @@ describe('AI tools on the new tab', () => {
     api.suggestions = vi.fn()
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
+    fireEvent.click(screen.getByRole('button', {name: '快捷工具'}))
     fireEvent.click(await screen.findByRole('button', { name }))
     const box = screen.getByRole('textbox')
     fireEvent.change(box, { target: { value: '私人文字' } })
@@ -355,15 +339,12 @@ describe('the rows under the box', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
     // The chip belongs to the composer, alongside the text field.
     const chip = await screen.findByLabelText('取消搜索范围')
-    const inputRow = screen.getByRole('textbox').closest('div')
+    const inputRow = screen.getByRole('textbox').closest('[data-slot=composer]')?.querySelector('.omni-tools')
     expect(chip.parentElement?.parentElement).toBe(inputRow)
     expect(chip.parentElement?.textContent).toContain('GitHub')
     // The placeholder says where the words go now.
     expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('在 GitHub 里搜，Esc 取消')
-    // The clock's right side shows the pinned site's own mark, not the platforms'.
-    const row = document.querySelector('time')?.parentElement
-    const mark = row?.querySelector<HTMLCanvasElement>('canvas[data-site-mark]')
-    expect(mark?.dataset.siteMark).toBe('gh')
+    expect(screen.getByRole('time')).toBeTruthy()
   })
 
   it('uses a prefix the user added', async () => {
@@ -395,7 +376,7 @@ describe('the rows under the box', () => {
     ]))
     fireEvent.click(screen.getByRole('option', { name: /^设置/ }))
     // A column beside the page, not over it: the new tab stays on show.
-    expect(await screen.findByRole('complementary', { name: '设置' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: '设置' })).toBeTruthy()
     expect(api.search).not.toHaveBeenCalled()
     expect(api.open).not.toHaveBeenCalled()
   })
@@ -481,40 +462,33 @@ describe('the clock', () => {
     const time = await screen.findByRole('time')
     // The time and the 上午/下午 label beside it.
     expect(time.textContent).toMatch(/^(1[0-2]|[1-9]):\d{2}:\d{2}(上午|下午)$/)
-    expect(time.style.fontSize).toBe('104px')
-  })
-
-  it('sets the day in the Chinese calendar beside the greeting', async () => {
-    fakeNewTab()
-    render(<App />)
-    await screen.findByRole('time')
-    // The one date a phone's calendar will not give, a step quieter than the greeting.
-    const lunar = await screen.findByText(/^农历/)
-    expect(lunar.textContent).toMatch(/^农历闰?(?:[正二三四五六七八九十冬腊]|十[一二])月[一初二三四五六七八九十廿]{1,3}$/)
-    expect(lunar.className).toContain('text-sm')
-    // Beside the greeting, not on a line of its own.
-    expect(lunar.parentElement?.textContent).toMatch(/好，|夜深了，/)
+    fireEvent.click(time)
+    expect(screen.getByTitle('退出专注')).toBeTruthy()
+    expect(screen.getByRole('time').style.fontSize).toContain('136px')
+    fireEvent.keyDown(window, {key: 'Escape'})
+    expect(screen.getByTitle('专注模式')).toBeTruthy()
   })
 
   it('stacks the hours over the minutes in the stacked face', async () => {
     fakeNewTab({ clock: { format: '24', seconds: false, face: 'stacked', size: 'small', font: 'default', weight: 'thin' } })
     render(<App />)
     const time = await screen.findByRole('time')
-    expect(time.getAttribute('data-face')).toBe('stacked')
-    const parts = [...time.querySelectorAll('span')].map((span) => span.textContent)
-    expect(parts[0]).toMatch(/^\d{2}$/)
-    expect(parts[1]).toMatch(/^\d{2}$/)
-    expect(time.style.fontSize).toBe('56px')
+    fireEvent.click(time)
+    const hero = screen.getByRole('time')
+    expect(hero.getAttribute('data-face')).toBe('stacked')
+    expect(hero.querySelector('br')).toBeTruthy()
+    expect(hero.style.fontSize).toContain('88px')
   })
 
   it('takes the font and weight Settings chose', async () => {
     fakeNewTab({ clock: { format: '24', seconds: false, face: 'plain', size: 'medium', font: 'serif', weight: 'bold' } })
     render(<App />)
     const time = await screen.findByRole('time')
-    expect(time.style.fontFamily).toBe('var(--font-serif)')
-    expect(time.style.fontWeight).toBe('700')
+    fireEvent.click(time)
+    expect(screen.getByRole('time').style.fontFamily).toBe('var(--font-serif)')
+    expect(screen.getByRole('time').style.fontWeight).toBe('700')
     // The smallest size, and the thin default: the type's own look.
-    expect(time.style.fontSize).toBe('76px')
+    expect(screen.getByRole('time').style.fontSize).toContain('108px')
   })
 })
 
@@ -531,8 +505,7 @@ describe('a line for the day', () => {
     render(<App />)
     await screen.findByRole('time')
     const line = screen.getByText(/——/)
-    const clock = screen.getByRole('time')
-    expect(clock.parentElement?.parentElement?.contains(line)).toBe(true)
+    expect(screen.getByRole('main').contains(line)).toBe(true)
     const text = line.textContent
     // A second render an hour later does not change it.
     expect(line.textContent).toBe(text)
@@ -592,6 +565,7 @@ describe('the new tab’s bookmarks', () => {
     api.bookmarkTree = vi.fn(async () => tree)
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
+    fireEvent.click(screen.getByRole('button', {name: '精选书签'}))
     const bar = await screen.findByRole('navigation', { name: '书签' })
     expect([...bar.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一'])
     fireEvent.click(within(bar).getByRole('button', { name: /工作/ }))
@@ -606,6 +580,7 @@ describe('the new tab’s bookmarks', () => {
     api.bookmarkTree = vi.fn(async () => tree)
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
+    fireEvent.click(screen.getByRole('button', {name: '精选书签'}))
     const grid = await screen.findByRole('navigation', { name: '书签' })
     expect([...grid.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一', '二', '三'])
   })
@@ -699,7 +674,7 @@ describe('the new tab sites', () => {
     fakeNewTab()
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
-    const tile = await screen.findByRole('link', { name: 'GitHub' })
+    const tile = within(await screen.findByRole('navigation', {name: '常用网站'})).getByRole('link', { name: 'GitHub' })
     tile.focus()
     // fireEvent says whether the page let the key do what it does (false: prevented).
     expect(fireEvent.keyDown(tile, { key: 'Enter', code: 'Enter' })).toBe(true)
@@ -868,58 +843,47 @@ describe('asking the platforms', () => {
   })
 })
 
-describe('settings beside the page', () => {
-  it('opens as a column a quarter wide, with the new tab still drawn', async () => {
+describe('settings center', () => {
+  it('opens above the existing stage and closes with its button', async () => {
     installFakeApi()
     window.newtab = fakeNewTab().api
     document.documentElement.dataset.page = 'newtab'
     render(<App />)
-    await openSettingsFromEdge()
-    const panel = await screen.findByRole('complementary', { name: '设置' })
-    // Its width is the user's, dragged and remembered: the default column.
-    expect(panel.style.width).toBe('360px')
-    // The box is still there, beside it: a change shows as it is made.
+    await openSettings()
+    const panel = await screen.findByRole('dialog', { name: '设置' })
+    expect(within(panel).getByRole('navigation', { name: '设置分类' })).toBeTruthy()
     expect(document.querySelector('textarea')).toBeTruthy()
     await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '关闭设置' })))
     // It slides out before it goes; jsdom has no animations, so wait for the exit to finish.
-    await waitFor(() => expect(screen.queryByRole('complementary', { name: '设置' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull())
   })
 })
 
 
-/**
- * Opens settings the way the page does: the pointer touching the right edge.
- */
-export async function openSettingsFromEdge(): Promise<void> {
-  // Only the page's own button opens the column now (the edge-trigger is gone).
+export async function openSettings(): Promise<void> {
   await act(async () => {
     fireEvent.click(await screen.findByRole('button', { name: '设置' }))
   })
 }
 
 describe('the greeting and the sidebar', () => {
-  it('greets with the hour, the day on the line above, and reads nothing else', async () => {
+  it('shows a compact time and date in the header', async () => {
     installFakeApi()
     const page = fakeNewTab()
     window.newtab = page.api
     document.documentElement.dataset.page = 'newtab'
     render(<App />)
-    // The greeting: the hour's word; the day is the line above it, and the
-    // lunar date rides beside the greeting.
-    const greeting = await screen.findByText(/^(夜深了|早上好|中午好|下午好|晚上好)/)
-    expect(greeting.textContent).not.toMatch('°')
-    expect(await screen.findByText(/^\d+月\d+日星期[一二三四五六日天]$/)).toBeTruthy()
+    const clock = await screen.findByRole('time')
+    expect(clock.closest('header')).toBeTruthy()
+    expect(clock.parentElement?.textContent).toMatch(/\d+月\d+日周[一二三四五六日天]/)
   })
 
-  it('opens from the page\'s right edge, and keeps its width as dragged', async () => {
-    installFakeApi()
-    const page = fakeNewTab({ sidebarWidth: 420 })
-    window.newtab = page.api
-    document.documentElement.dataset.page = 'newtab'
-    render(<App />)
-    await openSettingsFromEdge()
-    const panel = await screen.findByRole('complementary', { name: '设置' })
-    expect(panel.style.width).toBe('420px')
+  it('returns to the stage on Escape from settings', async () => {
+    fakeNewTab()
+    render(<App/>)
+    await openSettings()
+    fireEvent.keyDown(await screen.findByRole('dialog', {name: '设置'}), {key: 'Escape'})
+    await waitFor(() => expect(screen.queryByRole('dialog', {name: '设置'})).toBeNull())
   })
 })
 
@@ -929,11 +893,13 @@ it('keeps the drawer closed until wheel or shortcut and restores the stage on Es
   await screen.findByRole('textbox')
   expect(screen.queryByRole('navigation', { name: '常用网站' })).toBeNull()
   fireEvent.wheel(window, { deltaY: 22 })
+  expect(screen.queryByRole('dialog', { name: '工作抽屉' })).toBeNull()
+  fireEvent.wheel(window, { deltaY: 60 })
   expect(await screen.findByRole('navigation', { name: '常用网站' })).toBeTruthy()
   fireEvent.keyDown(window, { key: 'Escape' })
-  expect(screen.queryByRole('region', { name: '工作抽屉' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: '工作抽屉' })).toBeNull()
   fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true })
-  expect(screen.getByRole('region', { name: '工作抽屉' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: '工作抽屉' })).toBeTruthy()
 })
 
 it('summarizes the active group in one click without sending the draft', async () => {
@@ -951,4 +917,25 @@ it('summarizes the active group in one click without sending the draft', async (
   const prompt = vi.mocked(api.askInSite).mock.calls[0][0].text
   expect(prompt).toMatch(/正文1[\s\S]*正文2[\s\S]*汇总/)
   expect(prompt).not.toContain('私人草稿')
+})
+
+it('shows adapter snapshots and sends a review only after both answers finish', async () => {
+  const { api } = fakeNewTab()
+  localStorage.setItem('baseplate.lastPlatforms', JSON.stringify(['claude','deepseek']))
+  const done = [{platform: 'claude', text: '回复甲', done: true}, {platform: 'deepseek', text: '回复乙', done: true}]
+  api.panelReplies = vi.fn().mockResolvedValueOnce([{...done[0], done: false}, done[1]])
+    .mockResolvedValueOnce(done).mockResolvedValue([...done, { platform: 'kimi', review: true, text: '综合结论', done: true }])
+  api.reviewPanels = vi.fn(async () => '已发送')
+  render(<App/>)
+  const box = await screen.findByRole('textbox')
+  fireEvent.change(box, {target: {value: '请比较'}})
+  fireEvent.keyDown(box, {key: 'Enter'})
+  await screen.findByText('回复甲')
+  const review = screen.getByRole('button', {name: '一键交叉评审'}) as HTMLButtonElement
+  expect(review.disabled).toBe(true)
+  await waitFor(() => expect(review.disabled).toBe(false), {timeout: 2500})
+  fireEvent.change(screen.getByRole('combobox', {name: '裁判模型'}), {target: {value: 'kimi'}})
+  fireEvent.click(review)
+  expect(api.reviewPanels).toHaveBeenCalledWith(vi.mocked(api.askInPanels).mock.calls[0][0].roundId, 'kimi')
+  expect(await screen.findByText('综合结论')).toBeTruthy()
 })

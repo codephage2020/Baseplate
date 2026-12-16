@@ -147,7 +147,7 @@ function PlainTime({ time, still }: { time: string; still: boolean }) {
  * from the list in shared/lines.ts. Marked `data-over-water` like the rest of
  * the clock, so the water keeps clear of it.
  */
-function DayLine({ onImage }: { onImage: boolean }) {
+export function DayLine({ onImage }: { onImage: boolean }) {
   const line = lineOfDay(LINES, dayKey(new Date()))
   if (!line) return null
   return (

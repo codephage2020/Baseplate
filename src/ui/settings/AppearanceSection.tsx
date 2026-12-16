@@ -54,6 +54,7 @@ export function AppearanceSection({ store, api }: { store: NewTabStore; api: New
           label="背景"
           value={prefs.backdrop}
           options={[
+            { id: 'wave' as const, icon: Sparkles, title: '光韵' },
             { id: 'alpine' as const, icon: BACKDROP_ICONS.alpine, title: '山湖' },
             { id: 'blobs' as const, icon: BACKDROP_ICONS.blobs, title: '光斑' },
             { id: 'ocean' as const, icon: BACKDROP_ICONS.ocean, title: 'ASCII 动画' },

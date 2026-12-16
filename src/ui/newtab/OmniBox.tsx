@@ -1,7 +1,5 @@
-import { ArrowUp, Globe, Square } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { CornerDownLeft, Globe, Sparkles, ArrowUpRight, Search } from 'lucide-react'
 import { forwardRef, useImperativeHandle, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -25,8 +23,8 @@ interface Props {
   sendLabel?: string
   /** Enter sends even an empty box (the question is optional). */
   allowEmpty?: boolean
-  /** While a reply is being written: the send button stops it instead. */
-  onStop?(): void
+  /** Visible action including its active destination. */
+  badge?: string
   /**
    * A key the box itself didn't take (Enter that sends is not offered).
    * True when the page handled it.
@@ -39,12 +37,12 @@ export interface ComposerHandle {
 }
 
 /** The message box used everywhere: Enter sends, Shift+Enter breaks a line. */
-export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { value, onChange, onSend, onSendAlt, placeholder, disabled, children, rows = 3, onFiles, className, context, leading, sendLabel, allowEmpty, onStop, onKey },
+export const OmniBox = forwardRef<ComposerHandle, Props>(function OmniBox(
+  { value, onChange, onSend, onSendAlt, placeholder, disabled, children, rows = 3, onFiles, className, context, leading, sendLabel, allowEmpty, badge, onKey },
   ref,
 ) {
   const input = useRef<HTMLTextAreaElement>(null)
-  const still = useReducedMotion()
+
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }), [])
   const canSend = !disabled && (allowEmpty || value.trim().length > 0)
 
@@ -76,6 +74,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     >
       {context}
       <div className="composer-body flex min-w-0 flex-wrap items-center gap-2 p-3">
+        <span className="intent-mark">{sendLabel === '前往' ? <ArrowUpRight/> : sendLabel === '搜索' ? <Search/> : <Sparkles/>}</span>
         <textarea
           ref={input}
           rows={rows}
@@ -84,7 +83,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           aria-label="提问、搜索或打开网址"
           className={cn(
             'min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1 text-base outline-none select-text placeholder:text-muted-foreground',
-            'basis-full', rows === 1 && 'max-h-[min(32vh,12rem)] field-sizing-content',
+            'basis-0', rows === 1 && 'max-h-[min(32vh,12rem)] field-sizing-content',
           )}
           onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
           onKeyDown={onKeyDown}
@@ -94,47 +93,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             onFiles([...e.clipboardData.files])
           }}
         />
-        {leading}
-        <div className="ml-auto flex items-center gap-2">
-          {onSendAlt && (
-            <Button type="button" variant="ghost" aria-label="网页搜索" title="网页搜索 (⌘ / Ctrl + Enter)" disabled={!value.trim()}
-              className="rounded-full px-3 text-muted-foreground" onClick={onSendAlt}>
-              <Globe /><span className="@max-[440px]:hidden">网页搜索</span>
-            </Button>
-          )}
-          <AnimatePresence initial={false} mode="popLayout">
-            {onStop && (
-              <motion.div
-                key="stop"
-                initial={still ? false : { opacity: 0, scale: 0.82, x: 8 }}
-                animate={{ opacity: 1, scale: 1, x: 0 }}
-                exit={still ? { opacity: 0 } : { opacity: 0, scale: 0.82, x: 8 }}
-                transition={still ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 28 }}
-                className="shrink-0 self-center"
-              >
-                <Button size="icon-sm" onClick={onStop} aria-label="停止" title="停止回答">
-                  <Square className="size-3 fill-current" />
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          {/* The one button on the box's right end, there from the first paint:
-              what it does is named by the target (提问, 搜索, 站内搜, 前往). */}
-          {!onStop && (
-            <Button
-              size="sm"
-              disabled={!canSend}
-              onClick={onSend}
-              aria-label={sendLabel ?? '发送'}
-              title={sendLabel ?? '发送'}
-              className="target-send size-10 shrink-0 rounded-full border-transparent p-0"
-            >
-              <ArrowUp className="size-5" />
-            </Button>
-          )}
-        </div>
+        <button type="button" disabled={!canSend} onClick={onSend} aria-label={sendLabel ?? '发送'} className="target-send">
+          {badge ?? sendLabel ?? '发送'} <CornerDownLeft size={12}/>
+        </button>
       </div>
-      {children && <div className="flex items-end gap-2 px-2 pt-0 pb-2"><div className="min-w-0 flex-1">{children}</div></div>}
+      <div className="omni-tools">
+        {leading}
+        {onSendAlt && value.trim() && <button type="button" aria-label="网页搜索" title="网页搜索 (⌘ / Ctrl + Enter)" onClick={onSendAlt}><Globe size={13}/></button>}
+      </div>
+      {children}
     </div>
   )
 })

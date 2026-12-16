@@ -1,6 +1,10 @@
-import { motion, useReducedMotion } from 'motion/react'
-import { Image, Settings, Layers, Mountain, Moon, Sun, Keyboard, Maximize, Minimize } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { DayLine } from './Clock'
+import { ReplyStage } from './ReplyStage'
+import type { AnswerStart } from '../../shared/newtab'
+import { Command, Settings, Moon, Sun, X } from 'lucide-react'
+import { StageClock } from './StageClock'
+import { AsciiWaveCanvas } from './AsciiWaveCanvas'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Boundary, Crashed } from '../Boundary'
@@ -9,21 +13,18 @@ import type { ShellStore } from '../store'
 import { SettingsContent } from '../SettingsView'
 import type { PanelFailure } from '../../shared/ipc'
 import { applyTheme } from '../../shared/appearance'
-import { isLayoutId, OCEAN_SCALES, BLOB_PALETTES } from '../../shared/newtab'
+import { isLayoutId, OCEAN_SCALES, DEFAULT_SITES } from '../../shared/newtab'
 import { COMMANDS, type BoxCommand } from '../../shared/commands'
 import { withMod } from '../../shared/keys'
 import { BUILTIN_SOURCES } from '../../shared/search-scopes'
 import { useResolvedTheme } from './useTheme'
 import { AsciiOcean } from '../vendor/ascii-sharks/react'
 import type { KeepOut } from '../vendor/ascii-sharks/world'
-import { AsciiMarks } from './AsciiMarks'
-import { AsciiSiteMark } from './AsciiSiteMark'
 import { BlobBackdrop } from './BlobBackdrop'
-import { Clock } from './Clock'
 import { useNewTab } from './context'
 import { Bookmarks } from './Bookmarks'
 import { Sites } from './Sites'
-import { EdgeSidebar } from './EdgeSidebar'
+import { Dialog } from '@base-ui/react/dialog'
 import { Home } from '../Home'
 
 /** What "/help" says: the box's own verbs and the prefixes it pins. */
@@ -45,7 +46,7 @@ function BoxHelp() {
         {BUILTIN_SOURCES.slice(0, 12).map((source) => `${source.key} ${source.name}`).join('、')}
         …… 全部在设置 → 新标签页里，也可以加自己的。只找浏览器自己的东西用 bm（书签）、hist（历史记录）、tabs（标签页）。
       </p>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">回车问 AI，{withMod('回车')} 用浏览器搜索网页，↓ 选一行。</p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">回车搜索关键词、打开网址或提问，Shift + 回车将关键词交给 AI，{withMod('回车')} 搜索网页，↓ 选一行。</p>
     </div>
   )
 }
@@ -69,14 +70,50 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const places = (text: string) => api.places(text, { bookmarks: wantBookmarks, history: wantHistory })
   const wantLearn = prefs.box.learn
   const [settings, setSettings] = useState(false)
-  // The room the settings column takes from the page, as it slides in and out.
-  const [settingsRoom, setSettingsRoom] = useState<number | null>(null)
   const [zen, setZen] = useState(false)
+  const [round, setRound] = useState<AnswerStart & { roundId: string }>()
+  const [overlay, setOverlay] = useState(false)
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSettings(false)
+        setOverlay(v => !v)
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault()
+        setOverlay(false)
+        setSettings(v => !v)
+      } else if (e.key === 'Escape') {
+        if (overlay) setOverlay(false)
+        else if (!settings && !document.querySelector('[role=dialog]')) {
+          if (round) setRound(undefined)
+          else setZen(false)
+        }
+      }
+    }
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [overlay, settings, round])
   const [help, setHelp] = useState(false)
-  // Platforms whose own page would not take the question asked of several:
-  // their windows are in front, so this waits under the box for the way back.
+  const latest = useRef('')
+  const send = async (request: AnswerStart) => {
+    const roundId = crypto.randomUUID()
+    latest.current = roundId
+    setPanelFailures([])
+    setRound(undefined)
+    const start = { ...request, roundId }
+    try {
+      const failures = request.platforms.length > 1 ? await api.askInPanels(start)
+        : await api.askInSite(start) ? [] : [{ platform: request.platforms[0], error: '没能在这个平台的页面上提问' }]
+      if (latest.current !== roundId) return
+      setPanelFailures(failures)
+      if (api.panelReplies && !failures.length) setRound(start)
+    } catch (e) {
+      if (latest.current === roundId) setPanelFailures(request.platforms.map(platform => ({ platform, error: String(e) })))
+    }
+  }
   const [panelFailures, setPanelFailures] = useState<PanelFailure[]>([])
-  const still = useReducedMotion()
   // A question carried in from the browser's own bar or a page's command bar:
   // the new tab opens with it in the box, one Enter away.
   const [draft] = useState(() => new URLSearchParams(location.search).get('ask') ?? '')
@@ -87,39 +124,14 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
     setSettings(true)
   }
 
-  // Where the platforms' marks are drawn over the water, for it to swim
-  // around: either side of the clock, or over the box with no clock. `text`
-  // holds whatever text the page draws over the water too (below).
-  const [drawnAreas] = useState(() => {
-    const left = { current: [] as KeepOut[] }
-    const right = { current: [] as KeepOut[] }
-    const over = { current: [] as KeepOut[] }
-    const text = { current: [] as KeepOut[] }
-    return {
-      left,
-      right,
-      over,
-      text,
-      all: {
-        get current() {
-          return [...left.current, ...right.current, ...over.current, ...text.current]
-        },
-      },
-    }
-  })
-  // Text the water would otherwise be drawn under, marked `data-over-water`
-  // (the time, the greeting, the box's hint, the sites' names): its tiles are
-  // opaque, and a shark passing under a line takes it under 4.5:1 while it
-  // is there. Measured here, in one place, so nothing has to be threaded
-  // through Home or Sites; again when the page lays itself out anew (sites
-  // arrive late, a widget is turned off, the window changes size).
+  const drawnAreas = useRef<KeepOut[]>([])
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!content || prefs.backdrop !== 'ocean') return
     const measure = () => {
       // Room for a body: a shark is steered by its snout, so a line only as
       // tall as its glyphs is one its flank can still sweep.
-      drawnAreas.text.current = [...content.querySelectorAll<HTMLElement>('[data-over-water]')]
+      drawnAreas.current = [...(content.parentElement ?? content).querySelectorAll<HTMLElement>('[data-over-water]')]
         .map((el) => el.getBoundingClientRect())
         .filter((r) => r.width > 1 && r.height > 1)
         .map((r) => ({ x: r.left - ROOM, y: r.top - ROOM, w: r.width + ROOM * 2, h: r.height + ROOM * 2 }))
@@ -128,13 +140,13 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
     const layout = new ResizeObserver(measure)
     layout.observe(content)
     const changes = new MutationObserver(measure)
-    changes.observe(content, { subtree: true, childList: true, characterData: true })
+    changes.observe(content.parentElement ?? content, { subtree: true, childList: true, characterData: true })
     window.addEventListener('resize', measure)
     return () => {
       layout.disconnect()
       changes.disconnect()
       window.removeEventListener('resize', measure)
-      drawnAreas.text.current = []
+      drawnAreas.current = []
     }
   }, [content, drawnAreas, prefs.backdrop])
   // Bing's picture of the day, or a link's: fetched once (Bing once a day) and
@@ -158,24 +170,15 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const picture = prefs.backdrop === 'picture' ? background : null
   const alpine = prefs.backdrop === 'alpine'
   const onImage = picture !== null || alpine
-  // The platforms being asked, as ASCII like the water's: inverted with it in
-  // a light theme. The water swims around them.
-  const invertMarks = resolvedTheme === 'light' && !picture
   // The tiles under the box: the sites' row and the history's are one
   // component's (a tile each), on when either is; the bookmarks keep their
   // own view beside them.
   const rowOn = (id: string) => prefs.rows.find((row) => row.id === id)?.on ?? false
   const tilesOn = rowOn('sites') || rowOn('history')
 
-  // The settings column sits outside the page's right edge before it slides
-  // in; clipping the root keeps it from widening the document, which would
-  // otherwise show a horizontal scrollbar for the length of the slide.
-  // The room the column takes is the top bar's and the footer's too, so it
-  // never covers them.
-  const roomStyle = settingsRoom ? { paddingRight: settingsRoom } : undefined
   return (
-    <div data-zen={zen} data-backdrop={prefs.backdrop} data-theme-mode={resolvedTheme} className="new-tab relative flex h-full flex-col overflow-hidden bg-background">
-      {alpine ? (
+    <div data-zen={zen} data-chat={!!round} data-backdrop={prefs.backdrop} data-theme-mode={resolvedTheme} className="new-tab relative flex h-full flex-col overflow-hidden bg-background">
+      {prefs.backdrop === 'wave' ? <AsciiWaveCanvas theme={resolvedTheme} dimmed={zen || settings || overlay || !!round}/> : alpine ? (
         <div aria-hidden className="mountain-view absolute inset-0">
           <img src={resolvedTheme === 'dark' ? '/alpine-night.webp' : '/alpine.webp'} alt="" fetchPriority="high" className="size-full object-cover" />
         </div>
@@ -203,7 +206,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
               <Boundary name="ocean">
                 <AsciiOcean
                   className="size-full font-mono opacity-80"
-                  keepOut={drawnAreas.all}
+                  keepOut={drawnAreas}
                   options={{
                     fish: OCEAN_SCALES[prefs.ocean.fish],
                     surface: OCEAN_SCALES[prefs.ocean.surface],
@@ -216,61 +219,31 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         )
       )}
 
-      <header
-        className="relative z-10 flex items-center justify-between gap-3 px-6 pt-5 transition-[padding] duration-250 ease-out motion-reduce:transition-none"
-        style={roomStyle}
-      >
-        <span className="brand-lockup flex items-center gap-2 font-semibold tracking-tight" data-over-water="">
-          <Layers className="size-6" strokeWidth={2.3} /> Baseplate
-        </span>
-        <div className="sky-buttons flex gap-2">
-          <button type="button" title={zen ? '退出专注' : '专注模式'} aria-pressed={zen} onClick={() => setZen(!zen)}>
-            {zen ? <Minimize /> : <Maximize />}
-          </button>
-          <button type="button" title={resolvedTheme === 'dark' ? '浅色模式' : '深色模式'}
+      {!zen && <header className="stage-header">
+        <div className="wordmark"><b>B</b><span>BASEPLATE</span></div>
+        {prefs.widgets.clock && <StageClock prefs={prefs.clock} zen={false} toggle={() => setZen(true)}/>}
+        <div className="flex gap-2">
+          <button title="网页浮层" onClick={() => setOverlay(true)}><Command/><span>网页浮层　⌘K</span></button>
+          <button title={resolvedTheme === 'dark' ? '浅色模式' : '深色模式'}
             onClick={() => void store.getState().update({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })}>
             {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
           </button>
-          <button type="button" title={alpine ? '切换为光斑' : '切换为山湖'}
-            onClick={() => void store.getState().update({ backdrop: alpine ? 'blobs' : 'alpine' })}>
-            {alpine ? <Image /> : <Mountain />}
-          </button>
-          {prefs.backdrop === 'blobs' && (
-            <button
-              type="button"
-              title="切换背景氛围"
-              aria-label="切换背景氛围"
-              onClick={() => void store.getState().update({ blobPalette: (prefs.blobPalette + 1) % BLOB_PALETTES.length })}
-            >
-              <Image className="size-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            title="设置"
-            aria-label="设置"
-            onClick={() => setSettings(true)}
-          >
-            <Settings className="size-4" />
-          </button>
+          <button title="设置" aria-label="设置" onClick={() => setSettings(true)}><Settings/></button>
         </div>
-      </header>
+      </header>}
 
-      {/* Settings: a column on the right, opened by the top bar's settings
-          button (and the /settings command), its width dragged, with the new
-          tab still drawn beside it — a change shows as it is made. */}
-      <EdgeSidebar
-        open={settings}
-        onOpenChange={setSettings}
-        width={prefs.sidebarWidth}
-        onWidth={(px) => void store.getState().update({ sidebarWidth: px })}
-        onRoom={setSettingsRoom}
-        title="设置"
-      >
-        <Boundary name="settings" fallback={(error) => <Crashed error={error} className="flex-1" />}>
-          <SettingsContent platforms={state.platforms} favicons={state.favicons} />
-        </Boundary>
-      </EdgeSidebar>
+      <Dialog.Root open={settings} onOpenChange={setSettings}>
+        <Dialog.Portal container={content?.parentElement}>
+          <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/55 backdrop-blur-md"/>
+          <Dialog.Popup className="settings-center" aria-label="设置">
+            <Dialog.Title className="sr-only">设置</Dialog.Title>
+            <Dialog.Close className="absolute top-4 right-4 z-10 rounded-md p-1 hover:bg-muted" aria-label="关闭设置"><X size={16}/></Dialog.Close>
+            <Boundary name="settings" fallback={(error) => <Crashed error={error} className="flex-1" />}>
+              <SettingsContent platforms={state.platforms} favicons={state.favicons} />
+            </Boundary>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       {/* "/help": what the box can do besides ask, on the page itself. */}
       <Sheet open={help} onOpenChange={setHelp}>
@@ -282,14 +255,10 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         </SheetContent>
       </Sheet>
 
-      {/* The page itself: the box (Home owns its arrangement), so nothing here
-          forces a display on it. The room the settings column takes comes and
-          goes with it, one slide at a time. */}
       <div
         ref={setContent}
         data-on-image={onImage}
         className="relative flex min-h-0 min-w-0 flex-1 transition-[padding] duration-250 ease-out motion-reduce:transition-none"
-        style={roomStyle}
       >
         <Home
           platforms={platforms}
@@ -297,7 +266,8 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           draft={draft}
           context={prefs.box.tabs ? api.context : undefined}
           recent={wantHistory ? api.recentHistory : undefined}
-          pins={!zen && rowOn('sites') ? prefs.customSites : []}
+          zen={zen || !!round}
+          pins={rowOn('sites') ? [...prefs.customSites, ...DEFAULT_SITES.filter(p => !prefs.hiddenSites.includes(p.url) && !prefs.customSites.some(c => c.url === p.url))] : []}
           tools={!zen && prefs.aiTools ? { reader: prefs.box.tabs ? api : undefined } : undefined}
           layout={prefs.layout}
           web={{
@@ -317,80 +287,18 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
             picks: wantLearn ? api.boxPicks : undefined,
             pick: wantLearn ? (text, url) => void api.pickRow(text, url) : undefined,
           }}
-          // One platform with a site is answered on that site's own page, in
-          // front; several open a tiled window each, its new chat typed and
-          // sent there. Nothing of it is rendered or kept here.
-          onStart={(asked, text, extras) => {
-            setPanelFailures([])
-            if (asked.length > 1) {
-              void api
-                .askInPanels({ platforms: asked, text, ...extras })
-                .then((failed) => setPanelFailures(failed))
-                .catch((err: unknown) =>
-                  setPanelFailures(asked.map((platform) => ({ platform, error: err instanceof Error ? err.message : String(err) }))),
-                )
-              return
-            }
-            // One platform: its own page comes to the front and the question
-            // is typed and sent there. A page that will not take it says so.
-            void api.askInSite({ platforms: asked, text, ...extras }).catch(() => false).then((onSite) => {
-              if (!onSite) setPanelFailures([{ platform: asked[0], error: '没能在这个平台的页面上提问' }])
-            })
-          }}
-          // The marks sit on the time's row, either side of it: the first
-          // chosen on its right, the next on its left, and so on outward —
-          // joined, when the box is aimed at a site or engine, by that
-          // target's own mark, made in the page from its shipped icon.
-          header={
-            prefs.widgets.clock
-              ? (chosen, site) => (
-                  <motion.div
-                    initial={still ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, ease: 'easeOut' }}
-                  >
-                    <Boundary name="clock">
-                      <Clock
-                        onImage={onImage && !alpine}
-                        scenic={alpine}
-                        prefs={prefs.clock}
-                        line={prefs.dayLine}
-                        left={!alpine && (
-                          <AsciiMarks
-                            ids={chosen.filter((_, i) => i % 2 === 1)}
-                            invert={invertMarks}
-                            keepOut={drawnAreas.left}
-                            className="font-mono"
-                          />
-                        )}
-                        right={alpine ? null : (
-                          // The box's aim leads here: aimed at a site or
-                          // engine, its mark alone; aimed at the platforms,
-                          // theirs. One thing on the water's right at a time.
-                          site ? (
-                            <div className="inline-block w-[5ch] align-bottom">
-                              <AsciiSiteMark faviconUrl={site.icon} seedKey={site.key} />
-                            </div>
-                          ) : (
-                            <AsciiMarks
-                              ids={chosen.filter((_, i) => i % 2 === 0)}
-                              invert={invertMarks}
-                              keepOut={drawnAreas.right}
-                              align="start"
-                              className="font-mono"
-                            />
-                          )
-                        )}
-                      />
-                    </Boundary>
-                  </motion.div>
-                )
-              : undefined
-          }
+          onStart={(platforms, text, extras) => void send({ platforms, text, ...extras })}
+          header={!round && <>
+            {zen && <StageClock zen prefs={prefs.clock} toggle={() => setZen(false)}/>}
+            {prefs.dayLine && <DayLine onImage={onImage}/>}
+          </>}
           footer={
             <div className="flex flex-col items-center">
               {/* A platform whose page would not take the question: named
                   here, since its own window is the one in front. */}
+              {round && <ReplyStage key={round.roundId} api={api} id={round.roundId} question={round.text.split('## 用户问题\n').at(-1)!} asked={round.platforms}
+                platforms={platforms} close={() => setRound(undefined)}
+                compare={id => void send({ ...round, platforms: [...round.platforms, id] })}/>}
               {panelFailures.length > 0 && (
                 <p role="alert" className="my-2 rounded-md bg-glass-strong px-3 py-2 text-sm text-destructive">
                   {panelFailures
@@ -400,56 +308,12 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
               )}
             </div>
           }
-          drawer={!zen && <div className="flex w-full flex-col items-center">
-              {/* The things under the box, in the order Settings put them: a
-                  row turned off is not drawn and its source not read. */}
-              {prefs.rows.map((row) => {
-                if (!row.on) return null
-                if (row.id === 'bookmarks')
-                  return (
-                    <Boundary key={row.id} name={row.id}>
-                      <Bookmarks api={api} store={store} />
-                    </Boundary>
-                  )
-                if (row.id === 'sites' || (row.id === 'history' && !rowOn('sites')))
-                  return tilesOn ? (
-                    <Boundary key={row.id} name={row.id}>
-                      <Sites api={api} store={store} onImage={false} />
-                    </Boundary>
-                  ) : null
-                // history: drawn by Sites, which is already out when it is on.
-                return null
-              })}
-            </div>
-          }
-          // With no clock to sit beside, the marks go over the box's right
-          // end: the platforms' own traced ones, and a site's or engine's mark
-          // made in the page from its shipped icon.
-          aboveBox={alpine ? undefined : (chosen, site) => (
-            <Boundary name="marks">
-              {site ? (
-                <div className="mb-2">
-                  <AsciiSiteMark faviconUrl={site.icon} seedKey={site.key} />
-                </div>
-              ) : (
-                <AsciiMarks ids={chosen} invert={invertMarks} keepOut={drawnAreas.over} className="mb-2 font-mono" />
-              )}
-            </Boundary>
-          )}
+          drawer={tilesOn && <Boundary name="sites"><Sites api={api} store={store} onImage={false}/></Boundary>}
+          bookmarks={rowOn('bookmarks') && prefs.bookmarks !== 'off' && <Boundary name="bookmarks"><Bookmarks api={api} store={store}/></Boundary>}
+          commandOpen={overlay}
+          closeCommand={() => setOverlay(false)}
         />
       </div>
-
-      <footer className="relative flex items-center justify-between px-6 pb-4 text-xs" style={roomStyle}>
-        <button className="flex items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-over-fill" onClick={() => setHelp(true)}>
-          <Keyboard className="size-4" /> 快捷键
-        </button>
-        <span className="hidden items-center gap-4 sm:flex">
-          <span><Kbd>Alt ↓</Kbd> 抽屉</span>
-          <span><Kbd>@</Kbd> 引用或切换</span>
-          <span><Kbd>⇧ Enter</Kbd> 换行</span>
-          <span><Kbd>{withMod('Enter')}</Kbd> 搜索</span>
-        </span>
-      </footer>
     </div>
   )
 }

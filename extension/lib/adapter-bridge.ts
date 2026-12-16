@@ -5,6 +5,7 @@ import type { Selectors } from '../../src/shared/selectors'
 
 /** What the content script can do beyond the DOM adapter's ops (AdapterOps). */
 export interface ExtensionOps {
+  replySnapshot(): { text: string; done: boolean }
   latestReply(): string | null
   reviewBar(round: string, judges: string[]): void
   /** Types into the focused composer as a keyboard would, replacing any draft. */

@@ -41,6 +41,7 @@ export default defineConfig({
         description: '在任何网页上打开命令栏',
       },
     },
+    web_accessible_resources: [{ resources: ['command.html'], matches: ['<all_urls>'] }],
     host_permissions: [
       // GitHub tabs opened before installation have no command-bar listener.
       // Allow on-demand extraction without reloading a draft issue or review.

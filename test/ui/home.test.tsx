@@ -81,7 +81,7 @@ describe('Home', () => {
     // The choice the page exists for is on the box itself: nothing typed, no
     // panel open, both states in sight.
     expect(screen.getByRole('group', { name: '问几家' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '一家' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('button', { name: '一家' })).toBeNull()
     const many = screen.getByRole('button', { name: '多家' })
     expect(many.getAttribute('aria-pressed')).toBe('false')
     // Turning it to several opens the platforms to pick among them.
@@ -121,7 +121,7 @@ describe('Home', () => {
     many()
     // Several platforms are the box's aim now, not a mode on top of a search.
     expect(aimed()).toBe('问 Claude，或输入网址')
-    expect(screen.getByRole('button', { name: '多家' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: '一家' }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(pick('Kimi'))
     expect(aimed()).toBe('问 Claude、Kimi，或输入网址')
   })
@@ -340,18 +340,19 @@ describe('Home as the browser new tab', () => {
     expect(onStart).not.toHaveBeenCalled()
   })
 
-  it('searches the web on ⌘Enter, and asks the AI on Enter', () => {
+  it('routes keywords to search, questions to AI and lets Cmd+Enter override', () => {
     const { web, onStart } = setup()
-    // The button waits disabled; typed text arms it.
     expect((screen.getByRole('button', { name: '提问' }) as HTMLButtonElement).disabled).toBe(true)
     type('潮汐 成因')
-    expect((screen.getByRole('button', { name: '提问' }) as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.getByText('AI 提问')).toBeTruthy()
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', metaKey: true })
-    expect(web.search).toHaveBeenCalledWith('潮汐 成因')
-    expect(onStart).not.toHaveBeenCalled()
+    expect(document.querySelector('.intent-search')).toBeTruthy()
     enter()
-    expect(onStart).toHaveBeenCalledWith(['claude'], '潮汐 成因', {})
+    expect(web.search).toHaveBeenCalledWith('潮汐 成因')
+    type('如何解释潮汐？')
+    expect(document.querySelector('.intent-ai')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', metaKey: true })
+    expect(web.search).toHaveBeenCalledWith('如何解释潮汐？')
+    enter()
+    expect(onStart).toHaveBeenCalledWith(['claude'], '如何解释潮汐？', {})
   })
 
   it('pins a prefix with Tab, and searches only there', () => {
@@ -388,7 +389,7 @@ describe('Home as the browser new tab', () => {
     await waitFor(() => expect(document.querySelector('[data-slot="composer-extras"]')).toBeTruthy())
   })
 
-  it('lists an open tab, and Enter asks until that row is chosen', async () => {
+  it('lists an open tab, and Enter searches until that row is chosen', async () => {
     const web = {
       open: vi.fn(),
       search: vi.fn(),
@@ -400,7 +401,8 @@ describe('Home as the browser new tab', () => {
     type('潮汐')
     expect(await screen.findByRole('option', { name: '潮汐已打开的标签' })).toBeTruthy()
     enter()
-    expect(onStart).toHaveBeenCalledWith(['claude'], '潮汐', {})
+    expect(web.search).toHaveBeenCalledWith('潮汐')
+    expect(onStart).not.toHaveBeenCalled()
     expect(web.switchTab).not.toHaveBeenCalled()
     for (let index = 0; index < 6; index += 1) fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowDown' })
     enter()

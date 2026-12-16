@@ -4,7 +4,7 @@
 // (test/fixtures, made with scripts/capture-fixture.mjs). When a site changes,
 // capture it again and run these: a failure names the platform and the rule
 // that broke, and the fix usually goes in selectors.json.
-import { latestReply } from '../src/page/latest-reply'
+import { latestReply, replySnapshot } from '../src/page/latest-reply'
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -102,6 +102,9 @@ describe('latest turn safety', () => {
     document.body.innerHTML = '<div class="ds-message"><div class="ds-markdown">结果<button>复制</button></div></div>'
     const sel = BUNDLED_SELECTORS.platforms.deepseek
     expect(latestReply(sel)).toBe('结果')
+    const streaming = { ...sel, streaming: '.ds-message' }
+    expect(replySnapshot(streaming)).toEqual({text: '结果', done: false})
+    expect(latestReply(streaming)).toBeNull()
     expect(latestReply({ ...sel, message: '[' })).toBeNull()
     document.body.insertAdjacentHTML('beforeend', '<div class="ds-message">下一题</div>')
     expect(latestReply(sel)).toBeNull()

@@ -190,10 +190,10 @@ export const BOX_ROWS: [keyof BoxRows, string][] = [
 
 /** What fills the new tab behind the clock: the alpine lake, drifting colour blobs, the
  * ASCII water, the plain theme colour, or the uploaded picture. */
-export type BackdropChoice = 'alpine' | 'blobs' | 'ocean' | 'plain' | 'picture'
+export type BackdropChoice = 'wave' | 'alpine' | 'blobs' | 'ocean' | 'plain' | 'picture'
 
 export function isBackdropChoice(value: unknown): value is BackdropChoice {
-  return value === 'alpine' || value === 'blobs' || value === 'ocean' || value === 'plain' || value === 'picture'
+  return value === 'wave' || value === 'alpine' || value === 'blobs' || value === 'ocean' || value === 'plain' || value === 'picture'
 }
 
 /** The blob backdrop's palettes, in the order the top bar cycles them (the mockup's WALLPAPERS). */
@@ -311,7 +311,7 @@ export const DEFAULT_PREFS: NewTabPrefs = {
   hiddenSites: [],
   sidebarWidth: 360,
   theme: 'system',
-  backdrop: 'alpine',
+  backdrop: 'wave',
   blobPalette: 0,
   ocean: { fish: 2, surface: 2, splash: 2 },
   layout: 'center',
@@ -326,7 +326,16 @@ export const DEFAULT_PREFS: NewTabPrefs = {
 }
 
 /** A question asked on the new tab, to be put in a site's own page. */
+export interface PanelReply {
+  platform: PlatformId
+  text: string
+  done: boolean
+  review?: boolean
+  error?: string
+}
+
 export interface AnswerStart {
+  roundId?: string
   platforms: PlatformId[]
   text: string
   options?: Partial<Record<PlatformId, ChatOptions>>
@@ -417,6 +426,8 @@ export interface NewTabApi {
    * The same windows are reused by the next question. What a page would not
    * take comes back by platform.
    */
+  panelReplies?(id: string): Promise<PanelReply[]>
+  reviewPanels?(id: string, judge: PlatformId): Promise<string>
   askInPanels(request: Omit<AskPanelsRequest, 'windowId'>): Promise<PanelFailure[]>
   /** Whether a question for these platforms is answered on the site's page. */
   answeredOnSite(platforms: PlatformId[]): Promise<boolean>

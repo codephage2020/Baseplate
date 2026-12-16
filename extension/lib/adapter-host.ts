@@ -120,9 +120,14 @@ export class AdapterHost {
     }
   }
 
+  async replySnapshot(tabId: number, platform: PlatformId) {
+    if (await this.platformOf(tabId) !== platform) throw Error('模型页面已关闭或跳转')
+    return this.send(tabId, 'replySnapshot', [], { timeoutMs: 4000 })
+  }
+
   async latestReply(tabId: number, platform: PlatformId): Promise<string | null> {
     if (await this.platformOf(tabId) !== platform) return null
-    return this.send(tabId, 'latestReply', [], { timeoutMs: 4000 })
+    return this.send(tabId, 'latestReply', [], { timeoutMs: 6500 })
   }
 
   /** Runs one operation in a given tab. */
