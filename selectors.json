@@ -1,10 +1,11 @@
 {
-  "revision": 15,
+  "revision": 16,
   "checked": "2026-10-23",
   "platforms": {
     "claude": {
       "composer": "[data-testid=\"chat-input\"]",
       "send": "[data-testid=\"chat-input-send\"]",
+      "replyFallback": "[data-testid=\"assistant-message\"] .font-claude-response, .prose",
       "message": "[data-testid=\"user-message\"], [data-testid=\"assistant-message\"]",
       "user": "[data-testid=\"user-message\"]",
       "assistantText": ".standard-markdown",
@@ -20,6 +21,7 @@
     "deepseek": {
       "composer": "textarea[name=\"search\"]",
       "send": "div[role=\"button\"].ds-button--primary.ds-button--circle",
+      "replyFallback": ".ds-markdown:not(.ds-think-content *)",
       "message": ".ds-message",
       "user": ".ds-message:not(:has(.ds-markdown, .ds-think-content))",
       "userText": ".ds-collapsible-text",
@@ -33,6 +35,7 @@
     "kimi": {
       "composer": ".chat-input-editor[contenteditable=\"true\"]",
       "send": ".send-button-container",
+      "replyFallback": ".markdown-body, .segment-content",
       "message": ".chat-content-item",
       "user": ".chat-content-item-user",
       "userText": ".segment-content-box",
@@ -51,6 +54,8 @@
     "chatgpt": {
       "composer": "textarea[name=\"prompt\"], [contenteditable=\"true\"][data-composer-markdown]",
       "send": "button[type=\"submit\"]",
+      "replyFallback": "[data-markdown-text-style=\"assistant-message\"], .markdown",
+      "assistantText": "[data-markdown-text-style=assistant-message]",
       "message": "[data-user-message-bubble], [data-markdown-text-style=\"assistant-message\"]",
       "user": "[data-user-message-bubble]",
       "loggedOut": "[data-login-button], [data-mobile-auth-entry-action=\"login\"]",
@@ -67,6 +72,7 @@
       "composer": "[data-testid=\"chat_input_input\"] [contenteditable=\"true\"]",
       "send": "[data-testid=\"chat_input_send_button\"]",
       "stop": "[data-testid=\"chat_input_local_break_button\"]",
+      "replyFallback": "[data-testid=\"message_text_content\"] .markdown-body, .markdown-body",
       "message": "[class*=\"sendMessage-\"], [class*=\"receiveMessage-\"]",
       "user": "[class*=\"sendMessage-\"]",
       "assistantText": "[data-testid=\"message_text_content\"], .flow-markdown-body, [class*=\"markdownContent-\"]",
@@ -79,6 +85,7 @@
       "composer": "[data-slate-editor=\"true\"][contenteditable=\"true\"]",
       "send": "button[aria-label=\"发送消息\"]",
       "stop": "button[aria-label*=\"停止\"]",
+      "replyFallback": ".markdown-body, [class*=\"markdown-body\"]",
       "message": ".chat-question-wrap, .chat-answers-card-wrap",
       "user": ".chat-question-wrap",
       "assistantText": ".chat-answers-card-wrap [class*=\"markdown-content-\"], .chat-answers-card-wrap .qk-markdown",
@@ -90,6 +97,7 @@
       "composer": ".ql-editor[contenteditable=\"true\"]",
       "send": "#yuanbao-send-btn",
       "pageLoading": ".yb-recent-conv-list--loading",
+      "replyFallback": ".hyc-content-md, .markdown-body",
       "message": ".agent-chat__list__item",
       "user": ".agent-chat__list__item--human",
       "assistantText": ".agent-chat__bubble__content",

@@ -29,6 +29,7 @@ export interface Selectors {
    * and buttons; the whole message when omitted.
    */
   assistantText?: string
+  replyFallback?: string
   /**
    * The model names a site offers, in the order its menu shows them, with
    * the one a new chat starts on first: what the composer can offer without
@@ -95,6 +96,7 @@ const OPTIONAL = [
   'stop',
   'userText',
   'assistantText',
+  'replyFallback',
   'streaming',
   'loggedIn',
   'loggedOut',

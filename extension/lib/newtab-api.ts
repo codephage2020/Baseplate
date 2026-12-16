@@ -1,6 +1,5 @@
 // window.newtab: what the new tab page asks of the browser itself, apart
-// from the chats (window.baseplate). It runs in the page: an extension page
-// may call these APIs directly, so nothing goes through the worker.
+// from the chats. Context reads go through the worker shared with the page bar.
 import Dexie, { type Table } from 'dexie'
 import { browser } from 'wxt/browser'
 import { call } from './api'
@@ -10,7 +9,7 @@ import { learnedEngine, searchStarted } from './search-engine'
 import { readSettings, updateSettings } from './settings'
 import { base64 } from '../../src/shared/files'
 import { FAVICON_SERVICES } from '../../src/shared/favicon-services'
-import type { PanelFailure } from '../../src/shared/ipc'
+import type { ContextBlock, ContextSource, PanelFailure } from '../../src/shared/ipc'
 import { recordPick, sourcesOf, suggestable, type BoxPicks } from '../../src/shared/box-query'
 import { engineById } from '../../src/shared/search-engines'
 import { wantsReadings } from '../../src/shared/pinyin'
@@ -273,6 +272,10 @@ export function createNewTabApi(): NewTabApi {
     },
 
     readings: loadReadings,
+    context: {
+      list: () => call('listContexts') as Promise<ContextSource[]>,
+      read: pages => call('harvest', pages) as Promise<ContextBlock[]>,
+    },
 
     async searchSources() {
       return sourcesOf((await readPrefs(pictures)).scopes)

@@ -30,6 +30,7 @@ import { Home } from '../Home'
 function BoxHelp() {
   return (
     <div className="page-gutter min-h-0 flex-1 overflow-y-auto py-4 text-sm">
+      <p className="mb-4">输入 @ 引用网页、标签组或剪贴板。Tab 切换模型组，Shift + Tab 切换单个平台。Alt + ↓ 展开网站和工具，Esc 收起。</p>
       <h3 className="mb-2 text-sm font-semibold">命令</h3>
       <ul className="mb-5 flex flex-col gap-1">
         {COMMANDS.map((command) => (
@@ -201,7 +202,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
               // The ASCII water.
               <Boundary name="ocean">
                 <AsciiOcean
-                  className="size-full font-mono"
+                  className="size-full font-mono opacity-80"
                   keepOut={drawnAreas.all}
                   options={{
                     fish: OCEAN_SCALES[prefs.ocean.fish],
@@ -294,7 +295,10 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           platforms={platforms}
           favicons={state.favicons}
           draft={draft}
-          tools={prefs.aiTools ? { reader: prefs.box.tabs ? api : undefined } : undefined}
+          context={prefs.box.tabs ? api.context : undefined}
+          recent={wantHistory ? api.recentHistory : undefined}
+          pins={!zen && rowOn('sites') ? prefs.customSites : []}
+          tools={!zen && prefs.aiTools ? { reader: prefs.box.tabs ? api : undefined } : undefined}
           layout={prefs.layout}
           web={{
             open: api.open,
@@ -394,9 +398,12 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
                     .join('；')}
                 </p>
               )}
+            </div>
+          }
+          drawer={!zen && <div className="flex w-full flex-col items-center">
               {/* The things under the box, in the order Settings put them: a
                   row turned off is not drawn and its source not read. */}
-              {!zen && prefs.rows.map((row) => {
+              {prefs.rows.map((row) => {
                 if (!row.on) return null
                 if (row.id === 'bookmarks')
                   return (
@@ -404,10 +411,10 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
                       <Bookmarks api={api} store={store} />
                     </Boundary>
                   )
-                if (row.id === 'sites')
+                if (row.id === 'sites' || (row.id === 'history' && !rowOn('sites')))
                   return tilesOn ? (
                     <Boundary key={row.id} name={row.id}>
-                      <Sites api={api} store={store} onImage={onImage} />
+                      <Sites api={api} store={store} onImage={false} />
                     </Boundary>
                   ) : null
                 // history: drawn by Sites, which is already out when it is on.
@@ -437,8 +444,8 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           <Keyboard className="size-4" /> 快捷键
         </button>
         <span className="hidden items-center gap-4 sm:flex">
-          <span><Kbd>/</Kbd> 聚焦</span>
-          <span><Kbd>@</Kbd> 切换平台</span>
+          <span><Kbd>Alt ↓</Kbd> 抽屉</span>
+          <span><Kbd>@</Kbd> 引用或切换</span>
           <span><Kbd>⇧ Enter</Kbd> 换行</span>
           <span><Kbd>{withMod('Enter')}</Kbd> 搜索</span>
         </span>

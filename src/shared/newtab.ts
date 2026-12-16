@@ -3,7 +3,7 @@
 // window.newtab (extension/lib/newtab-api.ts).
 import type { ThemeChoice } from './appearance'
 import type { BoxPicks } from './box-query'
-import type { AskPanelsRequest, Attachment, ChatOptions, PanelFailure } from './ipc'
+import type { ContextApi, AskPanelsRequest, Attachment, ChatOptions, PanelFailure } from './ipc'
 import type { Readings } from './pinyin'
 import type { PlatformId } from './platforms'
 import { CLOCK_DEFAULT, type ClockPrefs } from './clock'
@@ -342,6 +342,7 @@ export interface PlatformPrefs {
 }
 
 export interface NewTabApi {
+  context?: ContextApi
   prefs(): Promise<NewTabPrefs>
   /** Merges `change` into the saved prefs; returns the result. */
   setPrefs(change: Partial<NewTabPrefs>): Promise<NewTabPrefs>

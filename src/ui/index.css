@@ -559,7 +559,7 @@ body {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 47%, rgb(13 36 65 / .33) 66%, rgb(8 29 55 / .48));
+  background: linear-gradient(transparent 42%, rgb(13 36 65 / .28) 66%, rgb(8 29 55 / .55));
 }
 [data-theme-mode='dark'] .mountain-view { background: #071830; }
 .new-tab[data-backdrop='alpine'] {
@@ -686,19 +686,23 @@ body {
   .sites-dock { margin-top: 16px; }
 }
 
-.new-tab[data-backdrop='alpine'] .sites-dock [data-over-water] {
-  color: var(--color-over);
-  text-shadow: 0 1px 4px rgb(9 25 46 / .9);
-}
-.new-tab[data-backdrop='alpine'] .site-grid > button {
-  background: rgb(10 29 56 / .36);
-  color: var(--color-over);
-  backdrop-filter: blur(12px);
-}
-.new-tab[data-backdrop='alpine'] .site-grid > button:hover { background: rgb(10 29 56 / .62); }
 .new-tab .composer-body button[aria-label='网页搜索']:disabled { opacity: .85; }
 .new-tab .quick-tools + div[data-box-menu] { margin-top: 14px; }
 .new-tab main:has([data-box-menu]) .sites-dock { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .quick-tools button:hover { transform: none; }
+}
+
+.stage-hint { color: var(--muted-foreground); }
+.new-tab:is([data-backdrop='picture'],[data-backdrop='alpine']) .stage-hint {
+  background: rgb(10 29 56 / .56);
+  color: var(--color-over);
+  backdrop-filter: blur(12px);
+}
+.new-tab .intent-ai .target-send:not(:disabled) {
+  box-shadow: 0 0 0 4px var(--target-soft);
+}
+.new-tab .intent-direct .composer-body button[aria-label='网页搜索']:enabled {
+  color: var(--foreground);
+  background: var(--muted);
 }

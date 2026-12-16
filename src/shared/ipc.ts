@@ -86,3 +86,22 @@ export interface BaseplateApi {
    */
   chatChoices(platform: PlatformId, model?: string): Promise<ChatChoices>
 }
+
+export interface ContextPage {
+  id: number
+  title: string
+  url: string
+  favicon?: string
+}
+export interface ContextSource {
+  key: string
+  title: string
+  pages: ContextPage[]
+  current?: boolean
+  group?: boolean
+}
+export interface ContextBlock { title: string; url: string; text: string }
+export interface ContextApi {
+  list(): Promise<ContextSource[]>
+  read(pages: ContextPage[]): Promise<ContextBlock[]>
+}

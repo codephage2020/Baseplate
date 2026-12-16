@@ -480,13 +480,15 @@ describe('Home: invoked search targets', () => {
     await waitFor(() => expect(screen.queryByRole('listbox', { name: '选择平台' })).toBeNull())
   })
 
-  it('leaves Tab to the prefixes, and walks the AI platforms with Shift+Tab', () => {
+  it('cycles presets on Tab and walks the AI platforms with Shift+Tab', () => {
     render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={vi.fn()} />)
     const box = screen.getByRole('textbox')
     type('潮汐')
     fireEvent.keyDown(box, { key: 'Tab' })
-    // No prefix to pin: Tab changes nothing, not the aim and not the text.
-    expect(aimed()).toBe('问 Claude')
+    expect(aimed()).toBe('问 Claude、DeepSeek')
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(aimed()).toBe('问 Kimi、豆包')
+    fireEvent.keyDown(box, { key: 'Tab' })
     expect((box as HTMLTextAreaElement).value).toBe('潮汐')
     expect(screen.queryByRole('status')).toBeNull()
     fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })
@@ -628,4 +630,44 @@ describe('Home: invoked search targets', () => {
     expect(screen.queryByRole('dialog', { name: '正在跳转' })).toBeNull()
     expect(web.open).toHaveBeenCalledWith('https://example.com', true)
   })
+})
+
+it('attaches a tab by mention, reads only on send and keeps the source out of search', async () => {
+  const page = { id: 7, title: '潮汐', url: 'https://example.org/tide' }
+  const read = vi.fn(async () => [{ ...page, text: '引力' }])
+  const onStart = vi.fn()
+  const suggestions = vi.fn()
+  render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={onStart}
+    context={{ list: async () => [{ key: 'tab:7', title: page.title, pages: [page] }], read }}
+    web={{ open: vi.fn(), search: vi.fn(), suggestions }} />)
+  type('总结 @潮')
+  fireEvent.click(await screen.findByRole('option', { name: /潮汐/ }))
+  expect(read).not.toHaveBeenCalled()
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('总结 ')
+  enter()
+  await waitFor(() => expect(onStart).toHaveBeenCalledOnce())
+  expect(read).toHaveBeenCalledWith([page])
+  expect(onStart.mock.calls[0][1]).toContain('来源：https://example.org/tide\n> 引力')
+  expect(suggestions).not.toHaveBeenCalled()
+})
+
+it('reads clipboard on selection and discards its content on removal', async () => {
+  const readText = vi.fn(async () => 'private')
+  const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText } })
+  try {
+    const onStart = vi.fn()
+    render(<Home platforms={SITE_PLATFORMS} favicons={{}} onStart={onStart}
+      context={{ list: async () => [], read: async () => [] }} />)
+    type('分析@剪贴板')
+    expect(readText).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('option', { name: /剪贴板/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /剪贴板 ×/ }))
+    enter()
+    expect(readText).toHaveBeenCalledOnce()
+    expect(onStart.mock.calls[0][1]).toBe('分析')
+  } finally {
+    if (prior) Object.defineProperty(navigator, 'clipboard', prior)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
 })

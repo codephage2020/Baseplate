@@ -120,6 +120,11 @@ export class AdapterHost {
     }
   }
 
+  async latestReply(tabId: number, platform: PlatformId): Promise<string | null> {
+    if (await this.platformOf(tabId) !== platform) return null
+    return this.send(tabId, 'latestReply', [], { timeoutMs: 4000 })
+  }
+
   /** Runs one operation in a given tab. */
   async send<K extends AdapterOpName>(
     tabId: number,

@@ -2,7 +2,7 @@
 // One part's error stays in that part: a widget that throws while drawing
 // goes, and the new tab keeps its box; a page that throws says so instead of
 // going blank.
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/ui/newtab/Sites', () => ({
@@ -33,6 +33,7 @@ describe('a widget that throws', () => {
   it('goes, and leaves the box and the rest of the page', async () => {
     render(<App />)
     expect(await screen.findByRole('textbox')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '展开抽屉' }))
     // The rest of the page: its box and its clock (nothing floats in the
     // corners; settings opens from the page's right edge).
     expect(document.querySelector('time')).toBeTruthy()

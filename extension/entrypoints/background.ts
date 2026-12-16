@@ -1,3 +1,7 @@
+import { polyphonic } from 'pinyin-pro'
+import { contextPrompt } from '../../src/shared/box-query'
+import type { ContextSource } from '../../src/shared/ipc'
+import { listContexts, harvest } from '../lib/context-harvester'
 // The service worker: answers the new tab's calls, and puts questions into the
 // sites' own pages. It keeps nothing of a conversation: answers live on the
 // sites, as they do when the user asks there.
@@ -32,7 +36,7 @@ import { addSite, siteFromMenu } from '../lib/sites'
 import { urlOf } from '../../src/shared/newtab'
 import { commandBar } from '../lib/command-bar'
 import { answeredOnSite, askInSite } from '../lib/sender'
-import { askInPanels as askPanels } from '../lib/panel-windows'
+import { askInPanels as askPanels, reviewPanels } from '../lib/panel-windows'
 import { relayFromSite } from '../lib/relay-bridge'
 import { learnEngine } from '../lib/search-engine'
 import { answerFrom, choicesKey, NOTHING, type Remembered } from '../lib/choices-cache'
@@ -299,6 +303,8 @@ function declared(platform: PlatformId, sel: Selectors | undefined): ChatChoices
 }
 
 const handlers: Record<string, (...args: never[]) => unknown> = {
+  listContexts: () => listContexts(),
+  harvest,
   async getState(): Promise<ShellState> {
     const settings = await readSettings()
     const enabled = enabledOf(settings)
@@ -448,17 +454,60 @@ export default defineBackground(() => {
     if (site) void addSite(site)
   })
 
+  browser.runtime.onMessage.addListener((raw, sender, reply) => {
+    const msg = raw as { kind?: string; judge?: unknown; round?: unknown }
+    if (msg?.kind !== 'panel-review' || !fromSite(sender) || !sender.tab?.id || sender.frameId !== 0 ||
+        typeof msg.round !== 'string' || !isPlatformId(msg.judge)) return false
+    void reviewPanels(host, sender.tab.id, msg.round, msg.judge).then(reply, e => reply(String(e)))
+    return true
+  })
+
+  // Keep other tabs' bodies inside the worker. Only the chosen AI receives them.
+  browser.runtime.onMessage.addListener((raw, sender, reply) => {
+    const msg = raw as { kind?: string; sources?: ContextSource[]; clipboard?: string; tabId?: number }
+    if (sender.id !== browser.runtime.id || sender.frameId !== 0 || !sender.tab?.id ||
+        !['bar-submit', 'bar-switch'].includes(msg?.kind ?? '')) return false
+    const { windowId, id } = sender.tab
+    void (async () => {
+      const available = await listContexts(windowId, id)
+      if (msg.kind === 'bar-switch') {
+        if (!available.some(s => s.key === 'tab:' + msg.tabId)) throw Error('标签页已关闭')
+        await browser.tabs.update(msg.tabId!, { active: true })
+        return
+      }
+      const ask = startOf(msg)
+      const enabled = enabledOf(await readSettings())
+      if (!ask?.platforms.length || !ask.platforms.every(p => enabled.includes(p))) throw Error('请先启用 AI 平台')
+      const pages = (msg.sources ?? []).flatMap(source => {
+        const live = available.find(s => s.key === source.key)
+        if (!live || source.pages.some(p => !live.pages.some(l => l.id === p.id && l.url === p.url))) throw Error('网页已变化，请重新选择')
+        return source.pages
+      })
+      const blocks = await harvest([...new Map(pages.map(p => [p.id,p])).values()])
+      if (msg.clipboard) blocks.push({ title: '剪贴板', url: '', text: msg.clipboard.slice(0,12000) })
+      const text = contextPrompt(ask.text, blocks)
+      if (ask.platforms.length === 1) await askInSite(host, ask.platforms[0], text, { health })
+      else {
+        const failed = await askPanels(host, { platforms: ask.platforms, windowId, text }, health)
+        if (failed.length) throw Error(failed.map(f => f.platform + '：' + f.error).join('；'))
+      }
+    })().then(() => reply({ ok: true }), e => reply({ error: String(e) }))
+    return true
+  })
+
   // A page's command bar asks what is around it: the tabs of its window and the
   // browser's frequent sites, which a content script cannot read itself.
   browser.runtime.onMessage.addListener((message, sender, reply) => {
-    if ((message as { kind?: string } | undefined)?.kind !== 'command-bar-pages') return false
+    if ((message as { kind?: string } | undefined)?.kind !== 'command-bar-pages' || sender.id !== browser.runtime.id || sender.frameId !== 0) return false
     void (async () => {
-      const tabs = await browser.tabs.query({ windowId: sender.tab?.windowId ?? browser.windows.WINDOW_ID_CURRENT })
       const sites = await browser.topSites.get().catch(() => [])
+      const sources = await listContexts(sender.tab?.windowId, sender.tab?.id)
+      const enabled = enabledOf(await readSettings())
+      const chars = new Set(sources.map(s => s.title).join('').match(/\p{Script=Han}/gu) ?? [])
+      const readings = Object.fromEntries([...chars].map(c => [c, polyphonic(c, { toneType: 'none', type: 'array', v: true })[0]]))
       reply({
-        tabs: tabs.flatMap((tab) =>
-          typeof tab.id === 'number' && tab.url ? [{ id: tab.id, title: tab.title || tab.url, url: tab.url }] : [],
-        ),
+        sources, enabled, readings,
+        tabs: sources.flatMap(s => s.group ? [] : s.pages),
         sites: sites.map((site) => ({ title: site.title, url: site.url })),
       })
     })()

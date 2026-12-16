@@ -1,6 +1,7 @@
 // The adapter in a site's own page: the DOM work in src/page, driven over
 // runtime messages by the service worker.
 // It runs in an isolated world and never sends anything to the site itself.
+import { latestReply } from '../../src/page/latest-reply'
 import { browser } from 'wxt/browser'
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import type { PageFile } from '../../src/shared/adapter'
@@ -26,7 +27,13 @@ function install(platform: Platform): void {
   // Only a site platform's page runs this script, so its selectors are there.
   let current: Selectors = BUNDLED_SELECTORS.platforms[platform.id as SitePlatformId]
   const sel = () => current
+  let bar: HTMLElement | undefined
   const ops = {
+    latestReply: async () => latestReply(sel()),
+    reviewBar: async (round: string, judges: string[]) => {
+      bar?.remove()
+      if (round) bar = reviewBar(round, judges)
+    },
     diagnose: async () => diagnose(platform, sel()),
     focusComposer: async () => focusComposer(sel()),
     submit: async () => submit(sel()),
@@ -129,4 +136,41 @@ function typed(el: HTMLElement, text: string): boolean {
   const head = text.replace(/\s+/g, ' ').trim().slice(0, 12)
   const there = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement ? el.value : (el.innerText ?? el.textContent ?? '')
   return there.replace(/\s+/g, ' ').includes(head)
+}
+
+function reviewBar(round: string, judges: string[]) {
+  const host = document.createElement('div')
+  host.style.cssText = 'all:initial;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483646;max-width:95vw'
+  const root = host.attachShadow({ mode: 'closed' })
+  const style = document.createElement('style')
+  style.textContent = `
+    section {font:13px/1.5 system-ui;color:#182f4a;background:#f8fbfff2;border:1px solid #52677933;
+      border-radius:16px;padding:5px 9px;box-shadow:0 5px 24px #1226411a;backdrop-filter:blur(18px);width:max-content;max-width:88vw}
+    select,button {font:inherit;color:inherit;background:transparent;border:none;cursor:pointer;padding:4px}
+    button:hover {background:#dfeafb;border-radius:8px} output {display:block;white-space:normal;max-width:280px}
+  `
+  const strip = document.createElement('section')
+  const judge = document.createElement('select')
+  judge.setAttribute('aria-label', '裁判模型')
+  for (const p of SITE_PLATFORMS) if (judges.includes(p.id)) judge.add(new Option(p.name, p.id))
+  const run = document.createElement('button')
+  run.textContent = '交叉评审 / 综合结论'
+  const dismiss = document.createElement('button')
+  dismiss.textContent = '×'
+  dismiss.setAttribute('aria-label', '关闭评审栏')
+  dismiss.onclick = () => host.remove()
+  const output = document.createElement('output')
+  run.onclick = async e => {
+    if (!e.isTrusted || run.disabled) return
+    run.disabled = true
+    output.textContent = '正在读取本轮回复…'
+    try {
+      output.textContent = await browser.runtime.sendMessage({ kind: 'panel-review', round, judge: judge.value }) as string
+    } catch { output.textContent = '评审失败，请刷新面板重试' }
+    finally { run.disabled = false }
+  }
+  strip.append('裁判 ', judge, run, dismiss, output)
+  root.append(style, strip)
+  document.documentElement.append(host)
+  return host
 }

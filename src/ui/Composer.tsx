@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 
 interface Props {
   value: string
-  onChange(value: string): void
+  onChange(value: string, caret: number): void
   onSend(): void
   /** ⌘Enter (Ctrl+Enter): a second way to send, e.g. a web search. */
   onSendAlt?(): void
@@ -86,7 +86,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             'min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1 text-base outline-none select-text placeholder:text-muted-foreground',
             'basis-full', rows === 1 && 'max-h-[min(32vh,12rem)] field-sizing-content',
           )}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
             if (!onFiles || e.clipboardData.files.length === 0) return

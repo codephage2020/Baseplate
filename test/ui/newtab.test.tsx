@@ -199,6 +199,7 @@ describe('AI tools on the new tab', () => {
     const { api: local } = fakeNewTab({ box: { ...DEFAULT_PREFS.box, tabs: false } })
     local.readPage = vi.fn()
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     await screen.findByRole('button', { name: '翻译' })
     expect(screen.queryByRole('button', { name: '总结网页' })).toBeNull()
     expect(local.readPage).not.toHaveBeenCalled()
@@ -209,6 +210,7 @@ describe('AI tools on the new tab', () => {
     api.openTabs = async () => [{ id: 9, title: '月球', url: 'https://example.org/article?private' }]
     api.readPage = vi.fn(async () => '月球的引力影响潮汐')
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     fireEvent.click(await screen.findByRole('button', { name: '总结网页' }))
     const item = await screen.findByRole('button', { name: /月球/ })
     expect(api.readPage).not.toHaveBeenCalled()
@@ -226,6 +228,7 @@ describe('AI tools on the new tab', () => {
     const { api } = fakeNewTab()
     api.suggestions = vi.fn()
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     fireEvent.click(await screen.findByRole('button', { name }))
     const box = screen.getByRole('textbox')
     fireEvent.change(box, { target: { value: '私人文字' } })
@@ -249,7 +252,7 @@ describe('the rows under the box', () => {
     api.places = vi.fn(async () => ({ bookmarks: [{ title: '潮汐书签', url: 'https://mark.example/' }], history: [] }))
     api.suggestions = vi.fn(async () => ({ engine: 'Google', queries: ['潮汐表'] }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮汐')
     expect(await screen.findByRole('option', { name: /潮汐书签/ })).toBeTruthy()
     await new Promise((done) => setTimeout(done, 200))
@@ -264,7 +267,7 @@ describe('the rows under the box', () => {
     api.openTabs = vi.fn(async () => [{ id: 1, title: '潮汐表', url: 'https://tide.example/' }])
     api.readings = vi.fn(async () => (char: string) => ({ 潮: ['chao'], 汐: ['xi'], 表: ['biao'] })[char] ?? [])
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮')
     await new Promise((done) => setTimeout(done, 50))
     expect(api.readings).not.toHaveBeenCalled()
@@ -283,7 +286,7 @@ describe('the rows under the box', () => {
     }))
     api.boxPicks = vi.fn(async () => recordPick({}, '潮汐', 'https://why.example/'))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮汐')
     // The box's own rows (the primary action and the cross-target shortcuts)
     // lead; the browser's pages close the list, the picked page first.
@@ -300,7 +303,7 @@ describe('the rows under the box', () => {
     const { api } = fakeNewTab()
     api.suggestions = vi.fn(async () => ({ engine: 'Google', queries: ['潮汐表'] }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮汐')
     const row = await screen.findByRole('option', { name: /潮汐表/ })
     await waitFor(() => expect(row.textContent).toBe('潮汐表Google 搜索Enter'))
@@ -317,7 +320,7 @@ describe('the rows under the box', () => {
     }))
     api.boxPicks = vi.fn(async () => recordPick({}, '潮汐', 'https://why.example/'))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮汐')
     const pages = () => screen.getAllByRole('option').map((row) => row.textContent).slice(-2)
     await waitFor(() => expect(pages()).toEqual(['潮汐表书签Enter', '潮汐的成因历史记录填充']))
@@ -334,7 +337,7 @@ describe('the rows under the box', () => {
       history: [{ title: `历史 ${text}`, url: 'https://why.example/' }],
     }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('bm 潮汐')
     await waitFor(() => expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual(['书签 潮汐书签Enter']))
     expect(api.places).toHaveBeenLastCalledWith('潮汐', { bookmarks: true, history: true })
@@ -347,7 +350,7 @@ describe('the rows under the box', () => {
   it('pins a site scope with the chip left of the text, and the box and the clock say so', async () => {
     fakeNewTab({ backdrop: 'plain' })
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('gh 潮汐')
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
     // The chip belongs to the composer, alongside the text field.
@@ -367,7 +370,7 @@ describe('the rows under the box', () => {
     const { api } = fakeNewTab({ scopes: [{ key: 'mk', aliases: [], name: '我的搜索', template: 'https://mk.example/s?q={query}' }] })
     api.searchSources = vi.fn(api.searchSources)
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('mk 潮汐')
     await waitFor(() => expect(api.searchSources).toHaveBeenCalled())
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
@@ -381,7 +384,7 @@ describe('the rows under the box', () => {
   it('runs a slash command from the rows, and never sends one to search or an AI', async () => {
     const { api } = fakeNewTab()
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('/')
     await waitFor(() => expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual([
       '设置打开设置Enter',
@@ -400,7 +403,7 @@ describe('the rows under the box', () => {
   it('opens the help from "/help"', async () => {
     fakeNewTab()
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('/help')
     await waitFor(() => expect(screen.getAllByRole('option')[0].textContent).toBe('帮助看看输入框能做什么Enter'))
     fireEvent.click(screen.getByRole('option'))
@@ -414,7 +417,7 @@ describe('the rows under the box', () => {
       history: [{ title: '潮汐的成因', url: 'https://why.example/' }],
     }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     const box = screen.getByRole('textbox')
     type('潮汐')
     // The box's rows lead (the primary action, then the cross-target
@@ -452,7 +455,7 @@ describe('the rows under the box', () => {
     const { api } = fakeNewTab()
     api.places = vi.fn(async () => ({ bookmarks: [{ title: '潮汐表', url: 'https://tide.example/' }], history: [] }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮汐')
     await screen.findByRole('option', { name: /潮汐表/ })
     fireEvent.keyDown(screen.getByRole('textbox'), { key: '1' })
@@ -464,7 +467,7 @@ describe('the rows under the box', () => {
     const { api } = fakeNewTab({ box: { ...DEFAULT_PREFS.box, bookmarks: false, history: false } })
     api.places = vi.fn(async () => ({ bookmarks: [], history: [] }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     type('潮汐')
     await new Promise((done) => setTimeout(done, 50))
     expect(api.places).not.toHaveBeenCalled()
@@ -561,7 +564,7 @@ describe('the new tab’s picture', () => {
     api.background = async () => 'blob:mine'
     api.refreshPicture = vi.fn(async () => ({ ok: true }))
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     expect(api.refreshPicture).not.toHaveBeenCalled()
   })
 })
@@ -579,7 +582,7 @@ describe('the new tab’s bookmarks', () => {
     const { api } = fakeNewTab()
     api.bookmarkTree = vi.fn(async () => tree)
     render(<App />)
-    await screen.findByRole('navigation', { name: '常用网站' })
+    await screen.findByRole('textbox')
     expect(screen.queryByRole('navigation', { name: '书签' })).toBeNull()
     expect(api.bookmarkTree).not.toHaveBeenCalled()
   })
@@ -588,6 +591,7 @@ describe('the new tab’s bookmarks', () => {
     const { api } = fakeNewTab({ bookmarks: 'bar', rows: [{ id: 'bookmarks', on: true }, { id: 'history', on: true }, { id: 'sites', on: true }] })
     api.bookmarkTree = vi.fn(async () => tree)
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const bar = await screen.findByRole('navigation', { name: '书签' })
     expect([...bar.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一'])
     fireEvent.click(within(bar).getByRole('button', { name: /工作/ }))
@@ -601,6 +605,7 @@ describe('the new tab’s bookmarks', () => {
     const { api } = fakeNewTab({ bookmarks: 'grid', rows: [{ id: 'bookmarks', on: true }, { id: 'history', on: true }, { id: 'sites', on: true }] })
     api.bookmarkTree = vi.fn(async () => tree)
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const grid = await screen.findByRole('navigation', { name: '书签' })
     expect([...grid.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['一', '二', '三'])
   })
@@ -612,6 +617,7 @@ describe('the new tab sites', () => {
       { title: '一个刚去过的地方', url: 'https://recent.example/' },
     ])
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const row = await screen.findByRole('navigation', { name: '常用网站' })
     const names = [...row.querySelectorAll('a')].map((a) => a.getAttribute('title'))
     expect(names).toEqual(['我的博客', 'GitHub', '知乎', '哔哩哔哩', '少数派', 'MDN', '掘金', 'V2EX'])
@@ -629,6 +635,7 @@ describe('the new tab sites', () => {
   it('does not add a site the user already has, however its address is written', async () => {
     const { prefs } = fakeNewTab({ customSites: [{ title: 'GitHub', url: 'https://github.com/' }] })
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     fireEvent.click(await screen.findByRole('button', { name: '添加常用网站' }))
     fireEvent.change(await screen.findByLabelText('网址'), { target: { value: 'GitHub.com' } })
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
@@ -639,6 +646,7 @@ describe('the new tab sites', () => {
   it('says what is wrong with something that is not an address', async () => {
     fakeNewTab()
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     fireEvent.click(await screen.findByRole('button', { name: '添加常用网站' }))
     fireEvent.change(await screen.findByLabelText('网址'), { target: { value: 'readme.md' } })
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
@@ -648,6 +656,7 @@ describe('the new tab sites', () => {
   it('deletes a site the user added, and hides a built-in one, each undone from the row', async () => {
     const { prefs } = fakeNewTab({ customSites: [{ title: '我的博客', url: 'https://blog.example/' }] })
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 我的博客' })))
     expect(prefs.current.customSites).toEqual([])
     // The row says what left and offers it back.
@@ -664,6 +673,7 @@ describe('the new tab sites', () => {
     const mine = ['甲', '乙', '丙'].map((title, i) => ({ title, url: `https://${i}.example/` }))
     const { prefs } = fakeNewTab({ customSites: mine })
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 乙' })))
     expect(prefs.current.customSites).toEqual([mine[0], mine[2]])
     fireEvent.click(screen.getByRole('button', { name: '撤销' }))
@@ -674,6 +684,7 @@ describe('the new tab sites', () => {
     const mine = ['甲', '乙', '丙'].map((title, i) => ({ title, url: `https://${i}.example/` }))
     const { prefs } = fakeNewTab({ customSites: mine })
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 甲' })))
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '不再显示 GitHub' })))
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删掉 丙' })))
@@ -687,6 +698,7 @@ describe('the new tab sites', () => {
   it('keeps a tile a link: Enter opens it, and Space picks it up to move', async () => {
     fakeNewTab()
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const tile = await screen.findByRole('link', { name: 'GitHub' })
     tile.focus()
     // fireEvent says whether the page let the key do what it does (false: prevented).
@@ -697,6 +709,7 @@ describe('the new tab sites', () => {
   it('shows as many sites as Settings say, in as many columns, at the size picked', async () => {
     fakeNewTab({ siteRow: { count: 6, columns: 5, size: 'small', radius: 'soft', showNames: true } })
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const row = await screen.findByRole('navigation', { name: '常用网站' })
     expect([...row.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['GitHub', '知乎', '哔哩哔哩', '少数派', 'MDN', '掘金'])
     expect(row.style.gridTemplateColumns).toContain('repeat(5')
@@ -707,6 +720,7 @@ describe('the new tab sites', () => {
   it('draws the icon round as picked, and can take the names off', async () => {
     fakeNewTab({ siteRow: { ...SITE_ROW_DEFAULT, radius: 'round', showNames: false } })
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const row = await screen.findByRole('navigation', { name: '常用网站' })
     // The round ground is the tile's own first span, carrying the capsule class.
     const ground = row.querySelector('a span') as HTMLElement
@@ -720,6 +734,7 @@ describe('the new tab sites', () => {
   it('lets a click end a drag without opening the site', async () => {
     fakeNewTab()
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const row = await screen.findByRole('navigation', { name: '常用网站' })
     const tile = row.querySelector('a') as HTMLAnchorElement
     // The browser's own link drag (which dnd-kit's pointer flow never hears)
@@ -906,4 +921,34 @@ describe('the greeting and the sidebar', () => {
     const panel = await screen.findByRole('complementary', { name: '设置' })
     expect(panel.style.width).toBe('420px')
   })
+})
+
+it('keeps the drawer closed until wheel or shortcut and restores the stage on Escape', async () => {
+  fakeNewTab()
+  render(<App />)
+  await screen.findByRole('textbox')
+  expect(screen.queryByRole('navigation', { name: '常用网站' })).toBeNull()
+  fireEvent.wheel(window, { deltaY: 22 })
+  expect(await screen.findByRole('navigation', { name: '常用网站' })).toBeTruthy()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('region', { name: '工作抽屉' })).toBeNull()
+  fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true })
+  expect(screen.getByRole('region', { name: '工作抽屉' })).toBeTruthy()
+})
+
+it('summarizes the active group in one click without sending the draft', async () => {
+  const { api } = fakeNewTab()
+  const pages = [1, 2].map(id => ({ id, title: '网页' + id, url: 'https://example.org/' + id }))
+  api.context = {
+    list: async () => [{ key: 'group:5', title: '工作', group: true, current: true, pages }],
+    read: vi.fn(async () => pages.map(p => ({ ...p, text: '正文' + p.id }))),
+  }
+  render(<App />)
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: '私人草稿' } })
+  fireEvent.click(await screen.findByRole('button', { name: /汇总标签组/ }))
+  await waitFor(() => expect(api.askInSite).toHaveBeenCalledOnce())
+  expect(api.context.read).toHaveBeenCalledWith(pages)
+  const prompt = vi.mocked(api.askInSite).mock.calls[0][0].text
+  expect(prompt).toMatch(/正文1[\s\S]*正文2[\s\S]*汇总/)
+  expect(prompt).not.toContain('私人草稿')
 })

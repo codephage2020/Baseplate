@@ -1,13 +1,13 @@
-// The command bar on any page (⌘⇧K, or Ctrl+Shift+K): the new tab's box, in a
-// closed shadow root so the page's styles cannot reach it. It reads what is
-// typed the way the new tab does (shared/box-query.ts): an address opens, a
-// search searches, a question goes to the new tab with it in the box, one
-// Enter away; nothing is sent to a site from here.
+// The page bar shares the stage's routing, mentions, intent and presets.
+import { extractPage } from '../lib/context-harvester'
+import type { ContextSource } from '../../src/shared/ipc'
+import { platformById } from '../../src/shared/platforms'
 import { browser } from 'wxt/browser'
 import { defineContentScript } from 'wxt/utils/define-content-script'
 
 import { barBox, barKey, isBarShortcut, withScope, type BarAsk } from '../../src/shared/command-bar'
 import {
+  boxIntent, clipboardSource, contextMatches, mentionAt, nextPreset, MODEL_PRESETS,
   BUILTIN_SOURCES,
   decideEnter,
   decideTab,
@@ -30,6 +30,7 @@ export default defineContentScript({
 function install(): void {
   let host: HTMLDivElement | null = null
   let opening = false
+  let events: AbortController | undefined
 
   /** Opens the bar, or closes it when it is already open (the shortcut is a toggle). */
   const toggle = () => {
@@ -42,13 +43,19 @@ function install(): void {
   }
 
   const close = () => {
+    events?.abort()
     host?.remove()
     host = null
   }
 
   const open = async (): Promise<void> => {
     // The tabs and the frequent sites first: a typed address matches an open tab.
-    const [tabs, sites] = await readPages()
+    const { tabs, sites, enabled, sources, readings } = await readPages()
+    let pills = sources.filter(s => s.current && !s.group && s.pages[0]?.url === location.href)
+    let chosen = enabled.slice(0, 1)
+    let clipboard = ''
+    let pending = false
+    let matches: ContextSource[] = []
     if (host) return
     let scope: SearchScope | null = null
     let rows: BoxSuggestion[] = []
@@ -58,7 +65,7 @@ function install(): void {
     host = document.createElement('div')
     host.id = 'baseplate-command'
     host.style.cssText = `all: initial; position: fixed; left: ${box.left}px; top: ${box.top}px; width: ${box.width}px; z-index: 2147483647;`
-    const shadow = host.attachShadow({ mode: 'open' })
+    const shadow = host.attachShadow({ mode: 'closed' })
     const style = document.createElement('style')
     style.textContent = STYLE
     const panel = document.createElement('div')
@@ -66,7 +73,7 @@ function install(): void {
     const input = document.createElement('input')
     input.className = 'box'
     input.type = 'text'
-    input.placeholder = '问 AI、打开网址或搜索；前缀加空格再按 Tab 锁定'
+    input.placeholder = '输入问题，按 @ 引用其他网页或剪贴板'
     input.setAttribute('aria-label', '命令栏')
     input.autocomplete = 'off'
     input.spellcheck = false
@@ -78,11 +85,43 @@ function install(): void {
     list.className = 'rows'
     list.setAttribute('role', 'listbox')
     list.setAttribute('aria-label', '输入建议')
-    panel.append(input, chip, list)
+    const tags = document.createElement('div')
+    const target = document.createElement('select')
+    target.setAttribute('aria-label', '选择 AI 平台')
+    for (const id of enabled) target.add(new Option(platformById(id).name, id))
+    for (const ids of MODEL_PRESETS) {
+      if (ids.every(id => enabled.includes(id))) target.add(new Option(ids.map(id => platformById(id).name).join(' + '), ids.join(',')))
+    }
+    target.onchange = () => { chosen = target.value.split(','); input.focus() }
+    const status = document.createElement('small')
+    status.setAttribute('role', 'status')
+    const error = document.createElement('span')
+    error.setAttribute('role', 'alert')
+    panel.append(tags, input, chip, list, target, status, error)
     shadow.append(style, panel)
 
     const draw = () => {
-      rows = suggestionsFor({ text: input.value, tabs, sites, hidden: [], sources: BUILTIN_SOURCES })
+      const mention = mentionAt(input.value, input.selectionStart ?? input.value.length)
+      tags.replaceChildren(...pills.map(p => {
+        const button = document.createElement('button')
+        button.className = 'chip'
+        button.textContent = '@' + p.title + ' ×'
+        button.title = p.pages.map(page => page.url).join('\n')
+        button.onclick = () => {
+          pills = pills.filter(item => item !== p)
+          if (p.key === 'clipboard') clipboard = ''
+          selected = -1
+          draw()
+          input.focus()
+        }
+        return button
+      }))
+      status.textContent = boxIntent(input.value, !!pills.length) + ' · @ 引用 · Tab 切换组合'
+      matches = mention ? contextMatches([...sources, clipboardSource], mention.query, c => readings[c] ?? [])
+        .filter(s => !pills.some(p => p.key === s.key)) : []
+      rows = mention ? matches.map(s => ({ id: s.key, title: s.title, detail: s.group ? '标签组 · ' + s.pages.length : s.pages[0]?.url ?? '剪贴板', url: '', kind: 'tab' }))
+        : pills.length ? [] : suggestionsFor({ text: input.value, tabs, sites, hidden: [], sources: BUILTIN_SOURCES })
+      if (mention && selected < 0 && rows.length) selected = 0
       chip.hidden = !scope
       chip.textContent = scope ? (scope.local ? `只在${scope.name}里找 ×` : `在 ${scope.name} 搜索 ×`) : ''
       list.replaceChildren(
@@ -105,6 +144,7 @@ function install(): void {
           return item
         }),
       )
+      list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
     }
 
     const send = (ask: BarAsk) => {
@@ -112,13 +152,33 @@ function install(): void {
       void browser.runtime.sendMessage({ kind: 'command-bar', ask }).catch(() => {})
     }
 
-    const run = () => {
+    const run = async () => {
+      if (pending) return
+      error.textContent = ''
+      const mention = mentionAt(input.value, input.selectionStart ?? input.value.length)
+      if (mention) {
+        const source = matches[Math.max(selected,0)]
+        if (!source) return
+        if (source.key === 'clipboard') {
+          try {
+            clipboard = (await navigator.clipboard.readText()).slice(0,12000)
+            if (!clipboard.trim()) throw Error()
+          } catch { error.textContent = '请允许读取剪贴板并复制文字'; return }
+        }
+        scope = null
+        pills.push(source)
+        input.value = mention.rest
+        selected = -1
+        draw()
+        input.focus()
+        return
+      }
       const text = input.value.trim()
       if (!text) return close()
-      const action = decideEnter({ text, scope, selected, suggestions: rows, alt: false, sources: BUILTIN_SOURCES })
+      const action = pills.length ? { type: 'ask' as const } : decideEnter({ text, scope, selected, suggestions: rows, alt: false, sources: BUILTIN_SOURCES })
       if (action.type === 'open') return send({ kind: 'open', url: action.url })
       if (action.type === 'switch') {
-        void browser.tabs.update(action.tabId, { active: true })
+        void browser.runtime.sendMessage({ kind: 'bar-switch', tabId: action.tabId })
         return close()
       }
       if (action.type === 'search') return send({ kind: 'search', text: action.text })
@@ -130,14 +190,34 @@ function install(): void {
       }
       // A slash command, or a half-typed one, does nothing here: the bar has no settings of its own.
       if (action.type === 'none' || action.type === 'command') return
-      send({ kind: 'ask', text: withScope(scope?.key ?? null, text) })
+      pending = true
+      input.readOnly = true
+      status.textContent = '正在发送…'
+      try {
+        const result = await browser.runtime.sendMessage({ kind: 'bar-submit', platforms: chosen, text: withScope(scope?.key ?? null, text),
+          sources: pills.filter(p => p.key !== 'clipboard'), clipboard }) as { ok?: boolean; error?: string }
+        if (!result?.ok) throw Error(result?.error ?? '发送失败')
+        if (panel.isConnected) close()
+      } catch (e) {
+        error.textContent = String(e)
+        pending = false
+        input.readOnly = false
+        draw()
+      }
     }
 
     input.addEventListener('keydown', (event) => {
-      if (event.isComposing) return
+      event.stopPropagation()
+      if (!event.isTrusted || event.isComposing) return
       if (barKey(event.key) === 'close') {
         event.preventDefault()
         event.stopPropagation()
+        const mention = mentionAt(input.value, input.selectionStart ?? input.value.length)
+        if (mention) {
+          input.value = mention.rest
+          selected = -1
+          return draw()
+        }
         return close()
       }
       if (event.key === 'ArrowDown' && rows.length > 0) {
@@ -153,7 +233,7 @@ function install(): void {
       // ⌘Enter searches with the browser's own engine, as the new tab does.
       if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault()
-        if (event.metaKey || event.ctrlKey) {
+        if ((event.metaKey || event.ctrlKey) && !pills.length && !matches.length) {
           const text = input.value.trim()
           if (text && suggestable(text)) send({ kind: 'search', text })
           return
@@ -162,6 +242,15 @@ function install(): void {
       }
       if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const pinned = decideTab(input.value, scope, true, BUILTIN_SOURCES)
+        if (!pinned || pills.length) {
+          const next = nextPreset(enabled, chosen)
+          if (next.length) {
+            event.preventDefault()
+            chosen = next
+            target.value = next.join(',')
+          }
+          return
+        }
         if (pinned) {
           event.preventDefault()
           scope = pinned.scope
@@ -184,15 +273,16 @@ function install(): void {
     document.documentElement.append(host)
     draw()
     input.focus()
+    events = new AbortController()
     // A click outside, and the page scrolling under it, close the bar.
     document.addEventListener(
       'mousedown',
       (event) => {
         if (host && !event.composedPath().includes(host)) close()
       },
-      true,
+      { capture: true, signal: events.signal },
     )
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', close, { signal: events.signal })
   }
 
   // The shortcut inside the page, and the browser's own command (the manifest's
@@ -200,7 +290,7 @@ function install(): void {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (!isBarShortcut(event)) return
+      if (!event.isTrusted || !isBarShortcut(event)) return
       event.preventDefault()
       event.stopPropagation()
       toggle()
@@ -209,6 +299,10 @@ function install(): void {
   )
   browser.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     const request = message as { kind?: string; url?: string } | null
+    if (request?.kind === 'extract-context' && sender.id === browser.runtime.id && !sender.tab) {
+      respond(extractPage())
+      return false
+    }
     if (request?.kind === 'read-page' && sender.id === browser.runtime.id &&
         sender.url?.startsWith(browser.runtime.getURL('/newtab.html')) && request.url === location.href) {
       // Capture only on a user request, and never include inputs or hidden markup.
@@ -228,15 +322,16 @@ function install(): void {
  * has no `tabs` or `topSites` of its own: the worker reads them and answers
  * (`command-bar-pages`), and with no answer the bar still opens, with no rows.
  */
-async function readPages(): Promise<[OpenTab[], Site[]]> {
-  try {
-    const reply = (await browser.runtime.sendMessage({ kind: 'command-bar-pages' })) as
-      | { tabs?: OpenTab[]; sites?: Site[] }
-      | undefined
-    return [reply?.tabs ?? [], reply?.sites ?? []]
-  } catch {
-    return [[], []]
-  }
+interface BarPages {
+  tabs: OpenTab[]
+  sites: Site[]
+  enabled: string[]
+  sources: ContextSource[]
+  readings: Record<string, string[]>
+}
+async function readPages(): Promise<BarPages> {
+  const result = await browser.runtime.sendMessage({ kind: 'command-bar-pages' }) as BarPages
+  return result
 }
 
 /** The bar's own styles: Gray steps from Radix, spelled out because the page's stylesheet cannot reach in. */
@@ -258,7 +353,9 @@ const STYLE = `
     background: #f0f0f0; border: 0; border-radius: 6px; padding: 2px 6px; margin: 0 8px;
   }
   .chip[hidden] { display: none; }
-  .rows { list-style: none; margin: 0; padding: 0; }
+  .panel select { font: inherit; color: inherit; background: transparent; border: 0; align-self: flex-start; }
+  .chip { max-width: 88%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rows { max-height: 40vh; overflow: auto; list-style: none; margin: 0; padding: 0; }
   .rows:empty { display: none; }
   .rows li {
     display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
@@ -266,7 +363,7 @@ const STYLE = `
   }
   .rows li[aria-selected="true"] { background: #f0f0f0; }
   .rows .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rows .detail { flex: 0 0 auto; font-size: 11px; color: #8d8d8d; }
+  .rows .detail { max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: #8d8d8d; }
   @media (prefers-color-scheme: dark) {
     .panel { background: #111111; color: #eeeeee; border-color: #3a3a3a; }
     .chip, .rows li[aria-selected="true"] { background: #222222; }

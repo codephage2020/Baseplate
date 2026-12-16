@@ -4,6 +4,7 @@
 // (test/fixtures, made with scripts/capture-fixture.mjs). When a site changes,
 // capture it again and run these: a failure names the platform and the rule
 // that broke, and the fix usually goes in selectors.json.
+import { latestReply } from '../src/page/latest-reply'
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -23,6 +24,14 @@ describe.each(['claude', 'deepseek', 'kimi', 'chatgpt', 'doubao', 'tongyi', 'yua
 
   beforeAll(() => {
     load(platform)
+  })
+
+  it('extracts the last assistant reply from the captured page', () => {
+    const last = [...document.querySelectorAll(sel.message)].at(-1)!
+    expect(last.matches(sel.user)).toBe(false)
+    const answer = latestReply(sel)
+    expect(answer).toBeTruthy()
+    expect(last.textContent?.replace(/\s/g, '')).toContain(answer!.replace(/\s/g, '').slice(0, 8))
   })
 
   it('finds the composer', () => {
@@ -85,5 +94,16 @@ describe('a page whose composer shows before it can send (Yuanbao)', () => {
     await vi.advanceTimersByTimeAsync(16_000)
     expect(focused).toBe(true)
     vi.useRealTimers()
+  })
+})
+
+describe('latest turn safety', () => {
+  it('uses the fallback without buttons and refuses pending turns and invalid CSS', () => {
+    document.body.innerHTML = '<div class="ds-message"><div class="ds-markdown">结果<button>复制</button></div></div>'
+    const sel = BUNDLED_SELECTORS.platforms.deepseek
+    expect(latestReply(sel)).toBe('结果')
+    expect(latestReply({ ...sel, message: '[' })).toBeNull()
+    document.body.insertAdjacentHTML('beforeend', '<div class="ds-message">下一题</div>')
+    expect(latestReply(sel)).toBeNull()
   })
 })

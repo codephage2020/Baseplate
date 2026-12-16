@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  mentionAt, contextMatches, contextPrompt, nextPreset, boxIntent,
   decideEnter,
   decideTab,
   normalizeHostDots,
@@ -238,5 +239,33 @@ describe('decideTab', () => {
     expect(decideTab('gh', null, false)).toBeNull()
     expect(decideTab('潮汐', null, true)).toBeNull()
     expect(decideTab('gh', { key: 'gh', name: 'GitHub' }, true)).toBeNull()
+  })
+})
+
+describe('browser mentions', () => {
+  it('keeps the question and skips email addresses and completed tokens', () => {
+    expect(mentionAt('总结 @cx')).toEqual({ query: 'cx', rest: '总结 ' })
+    expect(mentionAt('读 @cx 后回答', 5)).toEqual({ query: 'cx', rest: '读  后回答' })
+    expect(mentionAt('mail@example.org')).toBeNull()
+    expect(mentionAt('@cx ')).toBeNull()
+    expect(mentionAt('@')).toEqual({ query: '', rest: '' })
+  })
+
+  it('matches pinyin initials, titles, URLs and current group aliases', () => {
+    const source = { key: 'tab:9', title: '潮汐', pages: [tabs[1]] }
+    const group = { ...source, key: 'group:1', title: '海水', group: true, current: true }
+    const read = (char: string) => char === '潮' ? ['chao'] : char === '汐' ? ['xi'] : []
+    for (const query of ['cx', 'chaox', '潮', 'example.com']) expect(contextMatches([source,group], query, read)).toEqual([source])
+    expect(contextMatches([source,group], '当前标签组')).toEqual([group])
+  })
+
+  it('places quoted evidence before the question and respects enabled models', () => {
+    const prompt = contextPrompt('总结', [{ ...tabs[1], text: '一\n二' }])
+    expect(prompt).toContain('### 潮汐\n来源：https://example.com/tide\n> 一\n> 二')
+    expect(prompt.endsWith('## 用户问题\n总结')).toBe(true)
+    expect(nextPreset(['claude','kimi','doubao'], ['claude'])).toEqual(['kimi','doubao'])
+    expect(boxIntent('example.org', false)).toBe('直达')
+    expect(boxIntent('example.org', true)).toBe('AI')
+    expect(boxIntent('如何做', false)).toBe('AI')
   })
 })

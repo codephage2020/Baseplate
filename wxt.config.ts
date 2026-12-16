@@ -30,7 +30,7 @@ export default defineConfig({
     // bookmarks and history: rows under the new tab's box, read in the page.
     // system.display: the screen's work area, so the platform panels are tiled
     // inside it (read only; no site is told anything).
-    permissions: ['storage', 'tabs', 'favicon', 'alarms', 'topSites', 'search', 'contextMenus', 'tabGroups', 'bookmarks', 'history', 'system.display'],
+    permissions: ['storage', 'scripting', 'tabs', 'favicon', 'alarms', 'topSites', 'search', 'contextMenus', 'tabGroups', 'bookmarks', 'history', 'system.display'],
     // No toolbar button: the new tab is the way in, and the command bar the
     // way from any page (⌘⇧K; the user can rebind it at
     // chrome://extensions/shortcuts).
