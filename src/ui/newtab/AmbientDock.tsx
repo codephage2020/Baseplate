@@ -16,6 +16,10 @@ export function bundledSiteIcon(url: string): string | undefined {
   return DEFAULT_SITES.find((s) => s.url === url)?.icon
 }
 
+function hostOf(url: string): string {
+  return (URL.parse(url)?.hostname ?? url).replace(/^www\./, '')
+}
+
 function PinVisual({ site }: { site: Site }) {
   const [broken, setBroken] = useState(false)
   const key = bundledSiteIcon(site.url)
@@ -25,10 +29,10 @@ function PinVisual({ site }: { site: Site }) {
         <img
           src={`/sites/${key}.png`}
           alt=""
-          width={16}
-          height={16}
+          width={20}
+          height={20}
           draggable={false}
-          className="size-4 object-contain"
+          className="size-5 object-contain"
           onError={() => setBroken(true)}
         />
       </span>
@@ -37,7 +41,7 @@ function PinVisual({ site }: { site: Site }) {
   if (typeof window !== 'undefined' && typeof window.newtab?.favicon === 'function') {
     return (
       <span className="pin-icon" aria-hidden="true">
-        <Favicon url={site.url} size={16} />
+        <Favicon url={site.url} size={20} />
       </span>
     )
   }
@@ -124,11 +128,15 @@ export function AmbientDock({
             )}
           </div>
         )}
-        <nav aria-label="快捷入口">
+        <nav aria-label="快捷入口" className="pin-gallery">
           {pins.slice(0, 6).map((p) => (
-            <a data-over-water="" key={p.url} href={p.url} title={p.title} aria-label={p.title}>
-              <PinVisual site={p} />
-              <span className="truncate">{p.title}</span>
+            <a data-over-water="" key={p.url} href={p.url} title={p.title} aria-label={p.title} className="pin-tile">
+              <div className="pin-tile-top">
+                <PinVisual site={p} />
+                <ArrowUpRight className="pin-arrow" aria-hidden />
+              </div>
+              <span className="pin-title truncate">{p.title}</span>
+              <span className="pin-host truncate">{hostOf(p.url)}</span>
             </a>
           ))}
         </nav>

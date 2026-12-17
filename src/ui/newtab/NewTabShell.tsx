@@ -2,9 +2,9 @@ import { DayLine } from './Clock'
 import { ReplyStage } from './ReplyStage'
 import type { AnswerStart } from '../../shared/newtab'
 import { Command, Settings, Moon, Sun, X } from 'lucide-react'
-import { StageClock, StageMasthead } from './StageClock'
+import { StageClock, StageMasthead, type StageAtmosphere } from './StageClock'
 import { AsciiWaveCanvas } from './AsciiWaveCanvas'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Boundary, Crashed } from '../Boundary'
@@ -73,6 +73,22 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const [zen, setZen] = useState(false)
   const [round, setRound] = useState<AnswerStart & { roundId: string }>()
   const [overlay, setOverlay] = useState(false)
+  const [atmosphere, setAtmosphere] = useState<StageAtmosphere>({
+    color: '#D97757',
+    color2: '#E29E4B',
+    targetName: 'Claude',
+    modeLabel: 'AI 直达通道',
+  })
+  const handleAtmosphere = useCallback((next: StageAtmosphere) => {
+    setAtmosphere((prev) =>
+      prev.color === next.color &&
+      prev.color2 === next.color2 &&
+      prev.targetName === next.targetName &&
+      prev.modeLabel === next.modeLabel
+        ? prev
+        : next,
+    )
+  }, [])
   useEffect(() => {
     const listen = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
@@ -177,8 +193,22 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const tilesOn = rowOn('sites') || rowOn('history')
 
   return (
-    <div data-zen={zen} data-chat={!!round} data-backdrop={prefs.backdrop} data-theme-mode={resolvedTheme} className="new-tab relative flex h-full flex-col overflow-hidden bg-background">
-      {prefs.backdrop === 'wave' ? <AsciiWaveCanvas theme={resolvedTheme} dimmed={zen || settings || overlay || !!round}/> : alpine ? (
+    <div
+      data-zen={zen}
+      data-chat={!!round}
+      data-backdrop={prefs.backdrop}
+      data-theme-mode={resolvedTheme}
+      style={{ '--stage-accent': atmosphere.color, '--stage-accent-2': atmosphere.color2 } as CSSProperties}
+      className="new-tab relative flex h-full flex-col overflow-hidden bg-background"
+    >
+      {prefs.backdrop === 'wave' ? (
+        <AsciiWaveCanvas
+          theme={resolvedTheme}
+          dimmed={zen || settings || overlay || !!round}
+          accent={atmosphere.color}
+          accent2={atmosphere.color2}
+        />
+      ) : alpine ? (
         <div aria-hidden className="mountain-view absolute inset-0">
           <img src={resolvedTheme === 'dark' ? '/alpine-night.webp' : '/alpine.webp'} alt="" fetchPriority="high" className="size-full object-cover" />
         </div>
@@ -219,11 +249,21 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         )
       )}
 
+      <div className="architect-frame" aria-hidden>
+        <span className="frame-mark frame-tl" />
+        <span className="frame-mark frame-tr" />
+        <span className="frame-mark frame-bl" />
+        <span className="frame-mark frame-br" />
+      </div>
+
       {!zen && (
         <header className="stage-header">
           <div className="wordmark">
             <span className="wordmark-seal" aria-hidden>B</span>
-            <span className="wordmark-text">BASEPLATE</span>
+            <span className="wordmark-text">
+              <strong>BASEPLATE</strong>
+              <em>SOLSTICE</em>
+            </span>
           </div>
           {prefs.widgets.clock && <StageClock prefs={prefs.clock} zen={false} toggle={() => setZen(true)} />}
           <div className="header-controls">
@@ -304,13 +344,14 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
             pick: wantLearn ? (text, url) => void api.pickRow(text, url) : undefined,
           }}
           onStart={(platforms, text, extras) => void send({ platforms, text, ...extras })}
+          onAtmosphere={handleAtmosphere}
           header={
             !round && (
               <>
                 {zen ? (
                   <StageClock zen prefs={prefs.clock} toggle={() => setZen(false)} />
                 ) : (
-                  prefs.widgets.clock && <StageMasthead />
+                  prefs.widgets.clock && <StageMasthead atmosphere={atmosphere} />
                 )}
                 {prefs.dayLine && <DayLine onImage={onImage} />}
               </>

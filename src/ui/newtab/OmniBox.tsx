@@ -19,6 +19,10 @@ interface Props {
   /** Controls above and below the text. */
   context?: ReactNode
   leading?: ReactNode
+  /** Custom luminous optical lens left of the input. */
+  lens?: ReactNode
+  /** Optional lower hardware deck integrated into the instrument chassis. */
+  deck?: ReactNode
   /** What the send button does, in a word (提问, 搜索, 站内搜). */
   sendLabel?: string
   /** Enter sends even an empty box (the question is optional). */
@@ -38,9 +42,29 @@ export interface ComposerHandle {
   focus(): void
 }
 
-/** The message box used everywhere: Enter sends, Shift+Enter breaks a line. */
+/** The double-bezel Omni-Instrument: Enter sends, Shift+Enter breaks a line. */
 export const OmniBox = forwardRef<ComposerHandle, Props>(function OmniBox(
-  { value, onChange, onSend, onSendAlt, placeholder, disabled, children, rows = 3, onFiles, className, context, leading, sendLabel, allowEmpty, badge, multi, onKey },
+  {
+    value,
+    onChange,
+    onSend,
+    onSendAlt,
+    placeholder,
+    disabled,
+    children,
+    rows = 3,
+    onFiles,
+    className,
+    context,
+    leading,
+    lens,
+    deck,
+    sendLabel,
+    allowEmpty,
+    badge,
+    multi,
+    onKey,
+  },
   ref,
 ) {
   const input = useRef<HTMLTextAreaElement>(null)
@@ -64,9 +88,7 @@ export const OmniBox = forwardRef<ComposerHandle, Props>(function OmniBox(
   return (
     <div
       data-slot="composer"
-      // The glass, the border's colour and the focus halo are the slot's and
-      // .target-composer's (index.css); the box itself only keeps the width.
-      className={cn('target-composer @container flex flex-col rounded-lg border', className)}
+      className={cn('target-composer omni-shell @container flex flex-col rounded-lg border', className)}
       onDragOver={(e) => onFiles && e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
         if (!onFiles || e.dataTransfer.files.length === 0) return
@@ -74,38 +96,57 @@ export const OmniBox = forwardRef<ComposerHandle, Props>(function OmniBox(
         onFiles([...e.dataTransfer.files])
       }}
     >
-      {context}
-      <div className="composer-body flex min-w-0 flex-wrap items-center gap-2 p-3">
-        <span className="intent-mark" aria-hidden>
-          {sendLabel === '前往' ? <ArrowUpRight /> : sendLabel === '搜索' ? <Search /> : multi ? <Columns2 /> : <Sparkles />}
-        </span>
-        <textarea
-          ref={input}
-          rows={rows}
-          value={value}
-          placeholder={placeholder}
-          aria-label="提问、搜索或打开网址"
-          className={cn(
-            'min-w-0 flex-1 resize-none self-center bg-transparent px-1.5 py-1 text-base outline-none select-text placeholder:text-muted-foreground',
-            'basis-0', rows === 1 && 'max-h-[min(32vh,12rem)] field-sizing-content',
+      <div className="omni-deck">
+        {context}
+        <div className="composer-body flex min-w-0 flex-wrap items-center gap-3 p-4">
+          <span className="intent-mark" aria-hidden>
+            {sendLabel === '前往' ? (
+              <ArrowUpRight />
+            ) : sendLabel === '搜索' ? (
+              <Search />
+            ) : lens ? (
+              lens
+            ) : multi ? (
+              <Columns2 />
+            ) : (
+              <Sparkles />
+            )}
+          </span>
+          <textarea
+            ref={input}
+            rows={rows}
+            value={value}
+            placeholder={placeholder}
+            aria-label="提问、搜索或打开网址"
+            className={cn(
+              'min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1 text-base outline-none select-text placeholder:text-muted-foreground',
+              'basis-0',
+              rows === 1 && 'max-h-[min(32vh,12rem)] field-sizing-content',
+            )}
+            onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
+            onKeyDown={onKeyDown}
+            onPaste={(e) => {
+              if (!onFiles || e.clipboardData.files.length === 0) return
+              e.preventDefault()
+              onFiles([...e.clipboardData.files])
+            }}
+          />
+          <button type="button" disabled={!canSend} onClick={onSend} aria-label={sendLabel ?? '发送'} className="target-send">
+            <span>{badge ?? sendLabel ?? '发送'}</span>
+            <CornerDownLeft size={13} />
+          </button>
+        </div>
+        <div className="omni-tools">
+          {leading}
+          {onSendAlt && value.trim() && (
+            <button type="button" aria-label="网页搜索" title="网页搜索 (⌘ / Ctrl + Enter)" onClick={onSendAlt}>
+              <Globe size={13} />
+            </button>
           )}
-          onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
-          onKeyDown={onKeyDown}
-          onPaste={(e) => {
-            if (!onFiles || e.clipboardData.files.length === 0) return
-            e.preventDefault()
-            onFiles([...e.clipboardData.files])
-          }}
-        />
-        <button type="button" disabled={!canSend} onClick={onSend} aria-label={sendLabel ?? '发送'} className="target-send">
-          {badge ?? sendLabel ?? '发送'} <CornerDownLeft size={12}/>
-        </button>
+        </div>
+        {deck}
+        {children}
       </div>
-      <div className="omni-tools">
-        {leading}
-        {onSendAlt && value.trim() && <button type="button" aria-label="网页搜索" title="网页搜索 (⌘ / Ctrl + Enter)" onClick={onSendAlt}><Globe size={13}/></button>}
-      </div>
-      {children}
     </div>
   )
 })

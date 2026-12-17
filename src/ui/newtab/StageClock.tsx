@@ -5,6 +5,13 @@ import { greetingFor } from '../../shared/newtab'
 
 const date = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })
 
+export interface StageAtmosphere {
+  color: string
+  color2: string
+  targetName: string
+  modeLabel: string
+}
+
 export function StageClock({ prefs, zen, toggle }: { prefs: ClockPrefs; zen: boolean; toggle(): void }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -52,23 +59,36 @@ export function StageClock({ prefs, zen, toggle }: { prefs: ClockPrefs; zen: boo
 }
 
 /**
- * Editorial greeting masthead above the composer: warm time-of-day salutation
- * paired with the Chinese lunar date beside it, giving the stage human poise
- * without competing with the box.
+ * Asymmetric editorial hero masthead anchored cleanly to the console column:
+ * left wing holds the warm serif greeting and Chinese lunar date; right wing
+ * displays a live telemetry readout of the armed AI destination and spectrum.
  */
-export function StageMasthead() {
+export function StageMasthead({ atmosphere }: { atmosphere: StageAtmosphere }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(timer)
   }, [])
   const lunar = lunarDate(now)
+
   return (
     <div className="stage-masthead">
-      <p data-over-water="" className="masthead-greeting">
-        <span>{greetingFor(now.getHours())}</span>
-        {lunar && <span className="masthead-lunar">，农历{lunar}</span>}
-      </p>
+      <div className="masthead-left">
+        <span className="masthead-eyebrow" data-over-water="">
+          {date.format(now)}
+          {lunar ? `　农历${lunar}` : ''}
+        </span>
+        <p data-over-water="" className="masthead-greeting">
+          {greetingFor(now.getHours())}
+        </p>
+      </div>
+      <div className="masthead-telemetry" aria-hidden>
+        <span className="telemetry-label">{atmosphere.modeLabel}</span>
+        <span className="telemetry-target">
+          <i className="telemetry-beacon" />
+          <strong>{atmosphere.targetName}</strong>
+        </span>
+      </div>
     </div>
   )
 }

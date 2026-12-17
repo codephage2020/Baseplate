@@ -33,6 +33,7 @@ import { promptFor, toolInfo, type Task, type PageReader } from './QuickTools'
 import { cn } from '@/lib/utils'
 import { TargetMark, targetContrast, rowId, SuggestionRows, TargetPicker, type DisplayRow } from '../BoxRows'
 import { PlatformMark } from '../PlatformMark'
+import type { StageAtmosphere } from './StageClock'
 import { mentionAt, contextMatches, contextPrompt, clipboardSource, nextPreset, boxIntent, platformColor } from '../../shared/box-query'
 
 export interface StageProps {
@@ -46,6 +47,7 @@ export interface StageProps {
   /** Platform to preselect. */
   platform?: PlatformId
   onStart(platforms: PlatformId[], text: string, start: NewChat): void
+  onAtmosphere?(atmosphere: StageAtmosphere): void
   tools?: { reader?: PageReader }
   /** As a browser's new tab: addresses, web searches and the rows under the box. */
   web?: {
@@ -131,7 +133,7 @@ interface Jump {
 }
 
 /** A single target mark, an input, and everything else only when called for. */
-export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context, platforms, favicons, draft = '', platform, onStart, web, tools, header, footer, layout = 'center' }: StageProps) {
+export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context, platforms, favicons, draft = '', platform, onStart, onAtmosphere, web, tools, header, footer, layout = 'center' }: StageProps) {
   const usable = platforms
   const [text, setText] = useState(draft)
   const [activeTask, setTask] = useState<Task | null>(null)
@@ -758,6 +760,30 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
   }, [])
 
   const places = web ? LAYOUT_PLACES[layout] : LAYOUT_PLACES.center
+  useEffect(() => {
+    if (!onAtmosphere) return
+    if (address) {
+      onAtmosphere({ color: '#0D9488', color2: '#38BDF8', targetName: address.replace(/^https?:\/\//, '').slice(0, 32), modeLabel: '网址直达' })
+    } else if (search) {
+      onAtmosphere({ color: '#0284C7', color2: '#6366F1', targetName: '全网检索', modeLabel: '搜索引擎' })
+    } else if (scope) {
+      onAtmosphere({ color: '#0284C7', color2: '#E29E4B', targetName: scope.name, modeLabel: scope.local ? '本地筛选' : '站内搜索' })
+    } else if (multi && chosen.length > 1) {
+      onAtmosphere({
+        color: platformColor(chosen[0]),
+        color2: platformColor(chosen[1]),
+        targetName: names.join('、'),
+        modeLabel: `多模型并行 ${chosen.length} 家`,
+      })
+    } else if (currentTarget) {
+      onAtmosphere({
+        color: currentTarget.color,
+        color2: '#E29E4B',
+        targetName: currentTarget.name,
+        modeLabel: currentTarget.kind === 'ai' ? 'AI 直达通道' : currentTarget.kind === 'engine' ? '搜索引擎' : '站内搜索',
+      })
+    }
+  }, [onAtmosphere, address, search, scope, multi, chosenKey, currentTarget?.id, currentTarget?.color, currentTarget?.name, currentTarget?.kind])
   const targetStyle = currentTarget ? {
     '--target-color': currentTarget.color,
     '--target-soft': `${currentTarget.color}24`,
@@ -835,13 +861,62 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     composer.current?.focus()
   }
 
+  const lensVisual =
+    !scope && currentTarget?.kind === 'ai' ? (
+      multi && chosen.length > 1 ? (
+        <span className="lens-stack">
+          {chosen.slice(0, 3).map((id) => {
+            const p = platforms.find((item) => item.id === id)
+            return p ? <PlatformMark key={id} platform={p} favicon={favicons[id]} size={15} className="size-4 rounded-full" /> : null
+          })}
+        </span>
+      ) : (
+        <PlatformMark platform={currentTarget.platform} favicon={favicons[currentTarget.platform.id]} size={20} className="size-5 rounded-sm" />
+      )
+    ) : undefined
+
+  const orchestraDeck =
+    web && usable.length > 1 && !overlay?.submit && !scope && !zen && (
+      <div className="orchestra-deck" aria-label="快捷切换 AI 平台">
+        {usable.slice(0, 7).map((p) => {
+          const order = chosen.indexOf(p.id)
+          const active = currentTarget?.kind === 'ai' && order >= 0
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="orchestra-key"
+              data-active={active}
+              data-multi={multi && active}
+              aria-label={`快捷切换 ${p.name}`}
+              aria-pressed={active}
+              style={{ '--key-color': platformColor(p.id) } as CSSProperties}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => quickPick(p.id)}
+            >
+              <PlatformMark platform={p} favicon={favicons[p.id]} size={18} className="size-4 rounded-sm" />
+              <span className="orchestra-name">{p.name}</span>
+              {multi && active && <em className="orchestra-index">{order + 1}</em>}
+              <i className="orchestra-led" aria-hidden />
+            </button>
+          )
+        })}
+      </div>
+    )
+
   const box = (
     <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
       {places.headingOverBox && header}
       <div className="relative">
         <OmniBox
           allowEmpty={!!task?.sources.length || !!pills.length}
-          className={cn('backdrop-blur-xl transition-shadow', (query || pills.length) && (address ? 'intent-direct' : search ? 'intent-search' : 'intent-ai'))}
+          lens={lensVisual}
+          deck={orchestraDeck}
+          className={cn(
+            'backdrop-blur-xl transition-shadow',
+            multi && currentTarget?.kind === 'ai' && !scope && !address && !search && 'intent-multi',
+            (query || pills.length) && (address ? 'intent-direct' : search ? 'intent-search' : 'intent-ai'),
+          )}
           context={pills.length ? <div className="flex flex-wrap gap-1 px-3 pt-3">
             {pills.map(p => <button key={p.key} title={p.pages.map(page => page.url).join('\n')} className="context-pill max-w-48 truncate" onClick={() => {
               setPills(prev => prev.filter(item => item.key !== p.key))
@@ -897,12 +972,21 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
             </span>
           ) : (
             <>
-              {(context || overlay?.submit) && <button type="button" onClick={() => {
-                setText(mention ? mention.rest : (text && !/\s$/.test(text) ? text + ' ' : text) + '@')
-                setChoosing(false)
-                setAtPick(0)
-                composer.current?.focus()
-              }}>@ 上下文</button>}
+              {(context || overlay?.submit) && (
+                <button
+                  type="button"
+                  className="context-trigger"
+                  onClick={() => {
+                    setText(mention ? mention.rest : (text && !/\s$/.test(text) ? text + ' ' : text) + '@')
+                    setChoosing(false)
+                    setAtPick(0)
+                    composer.current?.focus()
+                  }}
+                >
+                  <span>@ 上下文</span>
+                  {sourcesOpen.length > 0 && <em className="context-count">{sourcesOpen.length}</em>}
+                </button>
+              )}
               {currentTarget && (
                 <Button
                   variant="ghost"
@@ -919,32 +1003,9 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
                   }}
                 >
                   <i className="size-2 shrink-0 rounded-full bg-(--target-color)" />
-                  <span className="max-w-40 truncate">{multi ? names.join('、') : currentTarget.name}</span>
+                  <span className="max-w-44 truncate">{multi ? names.join('、') : currentTarget.name}</span>
                   <Kbd>Tab</Kbd>
                 </Button>
-              )}
-              {usable.length > 1 && !overlay?.submit && !search && (
-                <div className="ai-rail" aria-label="快捷切换 AI 平台">
-                  {usable.slice(0, 7).map((p) => {
-                    const active = currentTarget?.kind === 'ai' && chosen.includes(p.id)
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className="ai-rail-dot"
-                        data-active={active}
-                        data-tip={multi ? `${active ? '移除' : '加入'} ${p.name}` : p.name}
-                        aria-label={`快捷切换 ${p.name}`}
-                        aria-pressed={active}
-                        style={{ '--dot-color': platformColor(p.id) } as CSSProperties}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => quickPick(p.id)}
-                      >
-                        <PlatformMark platform={p} favicon={favicons[p.id]} size={16} className="size-4 rounded-full" />
-                      </button>
-                    )
-                  })}
-                </div>
               )}
               {search && <button type="button" className="ml-auto" onClick={() => currentTarget && executeTarget(currentTarget)}>⇧ Enter 问 AI</button>}
               {!search && modeSwitch}
@@ -1027,10 +1088,10 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
       {web && !overlay && !zen && !task && !text && !pills.length && !scope && !pickerShown && (
         <div className="samples">
           {([
-            ['搜索', 'rust tokio 教程', 'rust tokio 教程'],
-            ['@上下文', '帮我总结核心改动', '@'],
-            ['直达', 'github.com/apache/arrow-rs', 'github.com/apache/arrow-rs'],
-          ] as const).map(([tag, label, value], i) => (
+            ['01', '搜索', 'rust tokio 教程', 'rust tokio 教程'],
+            ['02', '@上下文', '总结当前 PR 核心改动', '@'],
+            ['03', '直达', 'github.com/apache/arrow-rs', 'github.com/apache/arrow-rs'],
+          ] as const).map(([idx, tag, label, value], i) => (
             <button
               key={value}
               type="button"
@@ -1043,6 +1104,7 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
                 composer.current?.focus()
               }}
             >
+              <em className="sample-idx">{idx}</em>
               <i>{tag}</i>
               <span>{label}</span>
             </button>
@@ -1132,18 +1194,18 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
 const LAYOUT_PLACES: Record<LayoutId, { main: string; box: string; headingUp: boolean; headingOverBox: boolean }> = {
   center: {
     main: 'omni-stage flex flex-col items-center overflow-y-auto',
-    box: 'w-[min(672px,calc(100%-32px))] text-center [&>h1]:text-center',
+    box: 'w-[min(840px,calc(100%-32px))] text-center [&>h1]:text-center',
     headingUp: false,
     headingOverBox: true,
   },
   start: {
     main: 'flex flex-col items-start justify-center-safe overflow-y-auto py-12 pl-[max(6vw,64px)] pr-[64px]',
-    box: 'mb-[10vh] w-[min(680px,100%)] text-left',
+    box: 'mb-[10vh] w-[min(780px,100%)] text-left',
     headingUp: false,
     headingOverBox: true,
   },
   split: {
-    main: 'grid content-center items-center gap-x-[6vw] gap-y-8 overflow-y-auto px-[max(5vw,56px)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]',
+    main: 'grid content-center items-center gap-x-[6vw] gap-y-8 overflow-y-auto px-[max(5vw,56px)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]',
     box: 'w-full text-left',
     headingUp: true,
     headingOverBox: false,
