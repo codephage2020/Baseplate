@@ -2,7 +2,7 @@ import { DayLine } from './Clock'
 import { ReplyStage } from './ReplyStage'
 import type { AnswerStart } from '../../shared/newtab'
 import { Command, Settings, Moon, Sun, X } from 'lucide-react'
-import { StageClock } from './StageClock'
+import { StageClock, StageMasthead } from './StageClock'
 import { AsciiWaveCanvas } from './AsciiWaveCanvas'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
@@ -219,18 +219,34 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         )
       )}
 
-      {!zen && <header className="stage-header">
-        <div className="wordmark"><b>B</b><span>BASEPLATE</span></div>
-        {prefs.widgets.clock && <StageClock prefs={prefs.clock} zen={false} toggle={() => setZen(true)}/>}
-        <div className="flex gap-2">
-          <button title="网页浮层" onClick={() => setOverlay(true)}><Command/><span>网页浮层　⌘K</span></button>
-          <button title={resolvedTheme === 'dark' ? '浅色模式' : '深色模式'}
-            onClick={() => void store.getState().update({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })}>
-            {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
-          </button>
-          <button title="设置" aria-label="设置" onClick={() => setSettings(true)}><Settings/></button>
-        </div>
-      </header>}
+      {!zen && (
+        <header className="stage-header">
+          <div className="wordmark">
+            <span className="wordmark-seal" aria-hidden>B</span>
+            <span className="wordmark-text">BASEPLATE</span>
+          </div>
+          {prefs.widgets.clock && <StageClock prefs={prefs.clock} zen={false} toggle={() => setZen(true)} />}
+          <div className="header-controls">
+            <button type="button" className="header-btn header-btn-wide" title="网页浮层" onClick={() => setOverlay(true)}>
+              <Command />
+              <span>网页浮层</span>
+              <Kbd>⌘K</Kbd>
+            </button>
+            <button
+              type="button"
+              className="header-btn"
+              title={resolvedTheme === 'dark' ? '浅色模式' : '深色模式'}
+              aria-label={resolvedTheme === 'dark' ? '浅色模式' : '深色模式'}
+              onClick={() => void store.getState().update({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })}
+            >
+              {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
+            </button>
+            <button type="button" className="header-btn" title="设置" aria-label="设置" onClick={() => setSettings(true)}>
+              <Settings />
+            </button>
+          </div>
+        </header>
+      )}
 
       <Dialog.Root open={settings} onOpenChange={setSettings}>
         <Dialog.Portal container={content?.parentElement}>
@@ -288,10 +304,18 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
             pick: wantLearn ? (text, url) => void api.pickRow(text, url) : undefined,
           }}
           onStart={(platforms, text, extras) => void send({ platforms, text, ...extras })}
-          header={!round && <>
-            {zen && <StageClock zen prefs={prefs.clock} toggle={() => setZen(false)}/>}
-            {prefs.dayLine && <DayLine onImage={onImage}/>}
-          </>}
+          header={
+            !round && (
+              <>
+                {zen ? (
+                  <StageClock zen prefs={prefs.clock} toggle={() => setZen(false)} />
+                ) : (
+                  prefs.widgets.clock && <StageMasthead />
+                )}
+                {prefs.dayLine && <DayLine onImage={onImage} />}
+              </>
+            )
+          }
           footer={
             <div className="flex flex-col items-center">
               {/* A platform whose page would not take the question: named

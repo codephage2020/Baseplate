@@ -136,9 +136,9 @@ export function TargetPicker({ matches, atIndex, atQuery, atMatches, targets, cu
     >
       {matches.map((s,i) => <button type="button" key={s.key} role="option" aria-selected={i === atIndex}
         onMouseDown={e => e.preventDefault()} onClick={() => attach(s)}
-        className={cn('flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted', i === atIndex && 'bg-(--target-soft)')}>
-        <span className="shrink-0 text-xs text-muted-foreground">{s.current ? '当前' : ''}{s.group ? '标签组 · ' + s.pages.length : s.pages.length ? '标签页' : '@'}</span>
-        <span className="truncate">{s.title}</span><small className="ml-auto max-w-48 truncate">{s.group ? '' : s.pages[0]?.url}</small>
+        className={cn('flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted', i === atIndex && 'is-chosen')}>
+        <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">{s.current ? '当前' : ''}{s.group ? `标签组 ${s.pages.length}` : s.pages.length ? '标签页' : '@'}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{s.title}</span><small className="ml-auto max-w-48 truncate text-muted-foreground">{s.group ? '' : s.pages[0]?.url}</small>
       </button>)}
       {(['ai', 'engine', 'site'] as const).map((kind) => {
         if (aiOnly && kind !== 'ai') return null
@@ -161,7 +161,7 @@ export function TargetPicker({ matches, atIndex, atQuery, atMatches, targets, cu
                     role="option"
                     aria-selected={atQuery !== null ? at : on}
                     title={target.name}
-                    className={cn('pick focus-inset flex min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-sm', on || at ? 'is-chosen' : 'is-hoverable')}
+                    className={cn('pick focus-inset flex min-w-0 items-center gap-2 rounded-sm px-2.5 py-2 text-left text-sm transition-colors duration-250 ease-out', on || at ? 'is-chosen' : 'is-hoverable')}
                     onMouseDown={(event) => event.preventDefault()}
                     onMouseMove={() => atQuery !== null && setAtPick(index)}
                     onClick={() => take(target)}

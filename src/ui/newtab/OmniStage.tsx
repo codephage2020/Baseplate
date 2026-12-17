@@ -33,7 +33,7 @@ import { promptFor, toolInfo, type Task, type PageReader } from './QuickTools'
 import { cn } from '@/lib/utils'
 import { TargetMark, targetContrast, rowId, SuggestionRows, TargetPicker, type DisplayRow } from '../BoxRows'
 import { PlatformMark } from '../PlatformMark'
-import { mentionAt, contextMatches, contextPrompt, clipboardSource, nextPreset, boxIntent } from '../../shared/box-query'
+import { mentionAt, contextMatches, contextPrompt, clipboardSource, nextPreset, boxIntent, platformColor } from '../../shared/box-query'
 
 export interface StageProps {
   zen?: boolean
@@ -811,6 +811,30 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     requestAnimationFrame(() => composer.current?.focus())
   }
 
+  /** One-click platform switch or multi-AI orchestra toggle from the composer rail. */
+  const quickPick = (id: PlatformId) => {
+    if (multi) {
+      const next = picked.includes(id)
+        ? picked.length > 1 ? picked.filter((x) => x !== id) : picked
+        : [...picked, id]
+      setPicked(next)
+      store(LAST_PICK, JSON.stringify(next))
+      const head = next.includes(id) ? id : next[0]
+      if (head) {
+        setTargetId(`ai:${head}`)
+        rememberTarget(`ai:${head}`)
+      }
+    } else {
+      setTargetId(`ai:${id}`)
+      rememberTarget(`ai:${id}`)
+      setPicked([id])
+      store(LAST_PICK, JSON.stringify([id]))
+    }
+    setChoosing(false)
+    setSelected(null)
+    composer.current?.focus()
+  }
+
   const box = (
     <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
       {places.headingOverBox && header}
@@ -847,7 +871,8 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
           }}
           onKey={onKey}
           sendLabel={sendLabel}
-          badge={sendLabel === '提问' ? multi ? '对比' : '问 ' + currentTarget?.name : address ? '直达' : sendLabel}
+          multi={multi && currentTarget?.kind === 'ai' && !scope && !address && !search}
+          badge={sendLabel === '提问' ? (multi ? `对比 ${chosen.length} 家` : `问 ${currentTarget?.name}`) : address ? '直达' : sendLabel}
           leading={scope ? (
             // A pinned scope replaces the target switch in the toolbar:
             // a small mark and a way out — the scope's own mark for a site
@@ -882,7 +907,7 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="shrink-0 self-center gap-1 rounded-full px-2"
+                  className="shrink-0 self-center gap-1.5 rounded-full px-2.5"
                   aria-label={`切换平台，当前${multi ? names.join('、') : currentTarget.name}`}
                   aria-expanded={pickerShown}
                   aria-haspopup="listbox"
@@ -893,10 +918,33 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
                     composer.current?.focus()
                   }}
                 >
-                  <i className="size-2 shrink-0 rounded-full bg-(--target-color)"/>
-                  <span className="max-w-44 truncate">{multi ? names.join('、') : currentTarget.name}</span>
+                  <i className="size-2 shrink-0 rounded-full bg-(--target-color)" />
+                  <span className="max-w-40 truncate">{multi ? names.join('、') : currentTarget.name}</span>
                   <Kbd>Tab</Kbd>
                 </Button>
+              )}
+              {usable.length > 1 && !overlay?.submit && !search && (
+                <div className="ai-rail" aria-label="快捷切换 AI 平台">
+                  {usable.slice(0, 7).map((p) => {
+                    const active = currentTarget?.kind === 'ai' && chosen.includes(p.id)
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="ai-rail-dot"
+                        data-active={active}
+                        data-tip={multi ? `${active ? '移除' : '加入'} ${p.name}` : p.name}
+                        aria-label={`快捷切换 ${p.name}`}
+                        aria-pressed={active}
+                        style={{ '--dot-color': platformColor(p.id) } as CSSProperties}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => quickPick(p.id)}
+                      >
+                        <PlatformMark platform={p} favicon={favicons[p.id]} size={16} className="size-4 rounded-full" />
+                      </button>
+                    )
+                  })}
+                </div>
               )}
               {search && <button type="button" className="ml-auto" onClick={() => currentTarget && executeTarget(currentTarget)}>⇧ Enter 问 AI</button>}
               {!search && modeSwitch}
@@ -978,15 +1026,27 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
       {busy && <p role="status">正在读取来源…</p>}
       {web && !overlay && !zen && !task && !text && !pills.length && !scope && !pickerShown && (
         <div className="samples">
-          {['rust tokio 教程', '@', 'github.com/apache/arrow-rs'].map((value, i) =>
-            <button key={value} onClick={() => {
-              setMultiMode(false)
-              if (currentTarget?.kind !== 'ai' && chosen[0]) setTargetId('ai:' + chosen[0])
-              const pr = sourcesOpen.find(s => !s.group && s.pages.some(p => /\/pull\/\d+/.test(p.url)))
-              if (i === 1 && pr) void attach(pr, '帮我总结核心改动')
-              else setText(value)
-              composer.current?.focus()
-            }}>{['搜索 · rust tokio 教程', '@PR 帮我总结核心改动', '直达 · github.com/apache/arrow-rs'][i]}</button>)}
+          {([
+            ['搜索', 'rust tokio 教程', 'rust tokio 教程'],
+            ['@上下文', '帮我总结核心改动', '@'],
+            ['直达', 'github.com/apache/arrow-rs', 'github.com/apache/arrow-rs'],
+          ] as const).map(([tag, label, value], i) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => {
+                setMultiMode(false)
+                if (currentTarget?.kind !== 'ai' && chosen[0]) setTargetId('ai:' + chosen[0])
+                const pr = sourcesOpen.find((s) => !s.group && s.pages.some((p) => /\/pull\/\d+/.test(p.url)))
+                if (i === 1 && pr) void attach(pr, '帮我总结核心改动')
+                else setText(value)
+                composer.current?.focus()
+              }}
+            >
+              <i>{tag}</i>
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
       )}
       <AnimatePresence>

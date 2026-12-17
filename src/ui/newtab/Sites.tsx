@@ -1,4 +1,4 @@
-import { monogram } from './AmbientDock'
+import { bundledSiteIcon, monogram } from './AmbientDock'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -267,10 +267,33 @@ function HistoryTiles({ recent, hidden, onImage }: { recent: Site[] | null; hidd
 /** The corner a tile's icon ground carries, by the row's radius setting. */
 const RADIUS_CLASS: Record<SiteRow['radius'], string> = { sharp: 'rounded-sm', soft: 'rounded-md', round: 'rounded-full' }
 
-/** The icon's ground: bigger than the icon, a quiet surface, as the icon rows of the launcher pages have. */
-function IconGround({ site, size, radius, onImage }: { site: Site; size: (typeof SITE_SIZES)[number]; radius: SiteRow['radius']; onImage: boolean }) {
-  return <span aria-hidden="true" className={cn('grid shrink-0 place-items-center bg-(--wash) font-mono text-xs font-bold', RADIUS_CLASS[radius])}
-    style={{ width: size.tile, height: size.tile }}>{monogram(site.title)}</span>
+/** The icon's ground: crisp shipped site icon, cached favicon, or monogram fallback. */
+function IconGround({ site, size, radius }: { site: Site; size: (typeof SITE_SIZES)[number]; radius: SiteRow['radius']; onImage: boolean }) {
+  const [broken, setBroken] = useState(false)
+  const key = bundledSiteIcon(site.url)
+  return (
+    <span
+      aria-hidden="true"
+      data-has-img={key && !broken ? 'true' : undefined}
+      className={cn('site-icon-plate grid shrink-0 place-items-center overflow-hidden bg-(--wash) font-mono text-xs font-bold', RADIUS_CLASS[radius])}
+      style={{ width: size.tile, height: size.tile }}
+    >
+      {key && !broken ? (
+        <img
+          src={`/sites/${key}.png`}
+          alt=""
+          width={size.icon}
+          height={size.icon}
+          draggable={false}
+          className="object-contain"
+          style={{ width: size.icon, height: size.icon }}
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        monogram(site.title)
+      )}
+    </span>
+  )
 }
 
 function SortableTile(props: {

@@ -939,3 +939,34 @@ it('shows adapter snapshots and sends a review only after both answers finish', 
   expect(api.reviewPanels).toHaveBeenCalledWith(vi.mocked(api.askInPanels).mock.calls[0][0].roundId, 'kimi')
   expect(await screen.findByText('综合结论')).toBeTruthy()
 })
+
+describe('the AI orchestra rail and editorial masthead', () => {
+  it('switches single AI and toggles multi-AI platforms in one click from the composer rail', async () => {
+    const { api } = fakeNewTab()
+    render(<App />)
+    await screen.findByRole('textbox')
+    fireEvent.click(screen.getByRole('button', { name: '快捷切换 Kimi' }))
+    expect(screen.getByLabelText('切换平台，当前Kimi')).toBeTruthy()
+    // Turning on multi-mode lets one click add another platform directly from the rail.
+    fireEvent.click(screen.getByRole('button', { name: '多家' }))
+    fireEvent.click(screen.getByRole('button', { name: '快捷切换 DeepSeek' }))
+    expect(screen.getByLabelText('切换平台，当前DeepSeek、Kimi')).toBeTruthy()
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: '对比一下两者' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(api.askInPanels).toHaveBeenCalledOnce())
+    expect(api.askInPanels).toHaveBeenCalledWith(expect.objectContaining({ platforms: ['kimi', 'deepseek'] }))
+  })
+
+  it('shows the greeting masthead with the clock widget on, and hides it when off', async () => {
+    fakeNewTab({ widgets: { clock: true } })
+    const first = render(<App />)
+    await screen.findByRole('textbox')
+    expect(document.querySelector('.stage-masthead')).toBeTruthy()
+    first.unmount()
+    fakeNewTab({ widgets: { clock: false } })
+    render(<App />)
+    await screen.findByRole('textbox')
+    expect(document.querySelector('.stage-masthead')).toBeNull()
+  })
+})

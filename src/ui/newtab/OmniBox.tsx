@@ -1,4 +1,4 @@
-import { CornerDownLeft, Globe, Sparkles, ArrowUpRight, Search } from 'lucide-react'
+import { Columns2, CornerDownLeft, Globe, Sparkles, ArrowUpRight, Search } from 'lucide-react'
 import { forwardRef, useImperativeHandle, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +25,8 @@ interface Props {
   allowEmpty?: boolean
   /** Visible action including its active destination. */
   badge?: string
+  /** Whether several AI platforms are being asked together. */
+  multi?: boolean
   /**
    * A key the box itself didn't take (Enter that sends is not offered).
    * True when the page handled it.
@@ -38,7 +40,7 @@ export interface ComposerHandle {
 
 /** The message box used everywhere: Enter sends, Shift+Enter breaks a line. */
 export const OmniBox = forwardRef<ComposerHandle, Props>(function OmniBox(
-  { value, onChange, onSend, onSendAlt, placeholder, disabled, children, rows = 3, onFiles, className, context, leading, sendLabel, allowEmpty, badge, onKey },
+  { value, onChange, onSend, onSendAlt, placeholder, disabled, children, rows = 3, onFiles, className, context, leading, sendLabel, allowEmpty, badge, multi, onKey },
   ref,
 ) {
   const input = useRef<HTMLTextAreaElement>(null)
@@ -74,7 +76,9 @@ export const OmniBox = forwardRef<ComposerHandle, Props>(function OmniBox(
     >
       {context}
       <div className="composer-body flex min-w-0 flex-wrap items-center gap-2 p-3">
-        <span className="intent-mark">{sendLabel === '前往' ? <ArrowUpRight/> : sendLabel === '搜索' ? <Search/> : <Sparkles/>}</span>
+        <span className="intent-mark" aria-hidden>
+          {sendLabel === '前往' ? <ArrowUpRight /> : sendLabel === '搜索' ? <Search /> : multi ? <Columns2 /> : <Sparkles />}
+        </span>
         <textarea
           ref={input}
           rows={rows}
