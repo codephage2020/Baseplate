@@ -1085,32 +1085,6 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {busy && <p role="status">正在读取来源…</p>}
-      {web && !overlay && !zen && !task && !text && !pills.length && !scope && !pickerShown && (
-        <div className="samples">
-          {([
-            ['01', '搜索', 'rust tokio 教程', 'rust tokio 教程'],
-            ['02', '@上下文', '总结当前 PR 核心改动', '@'],
-            ['03', '直达', 'github.com/apache/arrow-rs', 'github.com/apache/arrow-rs'],
-          ] as const).map(([idx, tag, label, value], i) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => {
-                setMultiMode(false)
-                if (currentTarget?.kind !== 'ai' && chosen[0]) setTargetId('ai:' + chosen[0])
-                const pr = sourcesOpen.find((s) => !s.group && s.pages.some((p) => /\/pull\/\d+/.test(p.url)))
-                if (i === 1 && pr) void attach(pr, '帮我总结核心改动')
-                else setText(value)
-                composer.current?.focus()
-              }}
-            >
-              <em className="sample-idx">{idx}</em>
-              <i>{tag}</i>
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <AnimatePresence>
         {displayRows.length > 0 && !pickerShown && (
           <SuggestionRows displayRows={displayRows} address={address} currentTarget={currentTarget} actionLabel={actionLabel}
