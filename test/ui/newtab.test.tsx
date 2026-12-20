@@ -844,6 +844,14 @@ describe('asking the platforms', () => {
 })
 
 describe('settings drawer', () => {
+  it('keeps the wave at full brightness while previewing settings', async () => {
+    fakeNewTab({ backdrop: 'wave' })
+    render(<App />)
+    await openSettings()
+    await screen.findByRole('dialog', { name: '设置' })
+    expect(document.querySelector<HTMLCanvasElement>('.new-tab > canvas')?.style.opacity).toBe('1')
+  })
+
   it('opens on the right of the existing stage and closes with its button', async () => {
     installFakeApi()
     window.newtab = fakeNewTab().api

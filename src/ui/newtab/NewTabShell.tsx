@@ -204,7 +204,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
       {prefs.backdrop === 'wave' ? (
         <AsciiWaveCanvas
           theme={resolvedTheme}
-          dimmed={zen || settings || overlay || !!round}
+          dimmed={zen || overlay || !!round}
           accent={atmosphere.color}
           accent2={atmosphere.color2}
         />

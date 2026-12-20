@@ -1599,6 +1599,7 @@ body {
   background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--background);
 }
 [data-slot='sheet-overlay']:has(~ .settings-sheet) {
+  background: transparent;
   backdrop-filter: none;
 }
 .settings-sheet section > [data-slot='panel'] {
