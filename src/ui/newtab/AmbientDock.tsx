@@ -1,55 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Layers, History, ArrowUpRight, Sparkles } from 'lucide-react'
 import type { ContextSource } from '../../shared/ipc'
-import { DEFAULT_SITES, type Site } from '../../shared/newtab'
+import { SITE_ROW_DEFAULT, type Site, type SiteRow } from '../../shared/newtab'
 import { platformForHost } from '../../shared/platforms'
-import { Favicon } from './Favicon'
-
-export function monogram(title: string) {
-  const known: Record<string, string> = { 知乎: 'ZH', 哔哩哔哩: 'BL', 少数派: 'SP', 掘金: 'JJ', 淘宝: 'TB' }
-  if (Object.hasOwn(known, title)) return known[title]
-  return (title.match(/[A-Z0-9]/g)?.join('').slice(0, 2) || title.slice(0, 2)).toUpperCase()
-}
-
-/** Built-in icon key for a known everyday site, served locally from /sites/<key>.png. */
-export function bundledSiteIcon(url: string): string | undefined {
-  return DEFAULT_SITES.find((s) => s.url === url)?.icon
-}
+import { SiteIcon } from './SiteIcon'
 
 function hostOf(url: string): string {
   return (URL.parse(url)?.hostname ?? url).replace(/^www\./, '')
-}
-
-function PinVisual({ site }: { site: Site }) {
-  const [broken, setBroken] = useState(false)
-  const key = bundledSiteIcon(site.url)
-  if (key && !broken) {
-    return (
-      <span className="pin-icon" data-has-img="true" aria-hidden="true">
-        <img
-          src={`/sites/${key}.png`}
-          alt=""
-          width={20}
-          height={20}
-          draggable={false}
-          className="size-5 object-contain"
-          onError={() => setBroken(true)}
-        />
-      </span>
-    )
-  }
-  if (typeof window !== 'undefined' && typeof window.newtab?.favicon === 'function') {
-    return (
-      <span className="pin-icon" aria-hidden="true">
-        <Favicon url={site.url} size={20} />
-      </span>
-    )
-  }
-  return (
-    <span className="pin-icon font-mono text-2xs font-bold" aria-hidden="true">
-      {monogram(site.title)}
-    </span>
-  )
 }
 
 export function AmbientDock({
@@ -57,6 +14,7 @@ export function AmbientDock({
   recent,
   sources,
   pins,
+  siteRow = SITE_ROW_DEFAULT,
   resume,
   summarize,
   children,
@@ -65,6 +23,7 @@ export function AmbientDock({
   recipients: string
   sources: ContextSource[]
   pins: Site[]
+  siteRow?: Pick<SiteRow, 'size' | 'radius'>
   resume?(id: number): void
   summarize(group: ContextSource): void
   children: ReactNode
@@ -128,10 +87,10 @@ export function AmbientDock({
             )}
           </div>
         )}
-        <nav aria-label="快捷入口" className="pin-gallery">
+        <nav aria-label="快捷入口" className="pin-gallery" data-icon-size={siteRow.size}>
           {pins.slice(0, 6).map((p) => (
             <a data-over-water="" key={p.url} href={p.url} title={`${p.title} (${hostOf(p.url)})`} aria-label={p.title} className="pin-tile">
-              <PinVisual site={p} />
+              <SiteIcon site={p} size={siteRow.size} radius={siteRow.radius} favicon />
               <span className="pin-title truncate">{p.title}</span>
             </a>
           ))}

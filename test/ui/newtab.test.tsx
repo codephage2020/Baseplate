@@ -595,6 +595,30 @@ describe('the new tab’s bookmarks', () => {
 })
 
 describe('the new tab sites', () => {
+  it('updates the shortcuts under the search box as icon settings change', async () => {
+    const { prefs } = fakeNewTab({ siteRow: { ...SITE_ROW_DEFAULT, size: 'small', radius: 'sharp' } })
+    render(<App />)
+    const pins = await screen.findByRole('navigation', { name: '快捷入口' })
+    const icon = within(pins).getByRole('link', { name: 'GitHub' }).querySelector('img')!
+    expect(icon.width).toBe(20)
+    expect(icon.parentElement?.classList.contains('rounded-sm')).toBe(true)
+
+    await openSettings()
+    const settings = within(await screen.findByRole('dialog', { name: '设置' }))
+    fireEvent.click(settings.getByRole('button', { name: '常用网址' }))
+    fireEvent.click(settings.getByRole('button', { name: '大' }))
+    fireEvent.click(settings.getByRole('button', { name: '圆形' }))
+    expect(icon.width).toBe(30)
+    expect(icon.parentElement?.style.width).toBe('56px')
+    expect(icon.parentElement?.classList.contains('rounded-full')).toBe(true)
+    expect(prefs.current.siteRow).toMatchObject({ size: 'large', radius: 'round' })
+
+    fireEvent.click(settings.getByRole('button', { name: '关闭设置' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull())
+    expect(within(pins).getAllByRole('link')).toHaveLength(6)
+    expect(icon.parentElement?.classList.contains('rounded-full')).toBe(true)
+  })
+
   it('shows the built-in list, not the browser’s most visited, and the user’s own before them', async () => {
     const { prefs } = fakeNewTab({ customSites: [{ title: '我的博客', url: 'https://blog.example/' }] }, [
       { title: '一个刚去过的地方', url: 'https://recent.example/' },

@@ -1172,8 +1172,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 12px 8px;
+  gap: 6px;
+  padding: 6px 5px;
   border-radius: var(--radius-md);
   background: var(--tile);
   color: var(--ink);
@@ -1195,21 +1195,21 @@ body {
 .pin-tile:active {
   transform: scale(0.97);
 }
-.pin-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  overflow: hidden;
+.pin-gallery[data-icon-size='large'] .pin-title {
+  font-size: 12px;
 }
-@container (max-width: 672px) {
+/* Leave room for a four-character title next to the selected icon. */
+@container (max-width: 760px) {
+  .pin-gallery[data-icon-size='large'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 712px) {
   .pin-gallery {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@container (max-width: 352px) {
+@container (max-width: 376px) {
   .pin-tile {
     flex-direction: column;
     gap: 4px;
@@ -1224,7 +1224,6 @@ body {
   background: var(--wash, var(--muted));
   box-shadow: var(--shadow-rest);
 }
-.pin-icon[data-has-img='true'],
 .site-icon-plate[data-has-img='true'] {
   @variant dark {
     background: rgb(250 247 242 / 0.94);

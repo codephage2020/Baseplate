@@ -328,6 +328,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           context={prefs.box.tabs ? api.context : undefined}
           recent={wantHistory ? api.recentHistory : undefined}
           zen={zen || !!round}
+          siteRow={prefs.siteRow}
           pins={rowOn('sites') ? visibleSites(prefs.customSites, prefs.hiddenSites) : []}
           tools={!zen && prefs.aiTools ? { reader: prefs.box.tabs ? api : undefined } : undefined}
           layout={prefs.layout}
