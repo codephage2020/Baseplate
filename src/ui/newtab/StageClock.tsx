@@ -58,11 +58,6 @@ export function StageClock({ prefs, zen, toggle }: { prefs: ClockPrefs; zen: boo
   )
 }
 
-/**
- * Asymmetric editorial hero masthead anchored cleanly to the console column:
- * left wing holds the warm serif greeting and Chinese lunar date; right wing
- * displays a live telemetry readout of the armed AI destination and spectrum.
- */
 export function StageMasthead({ atmosphere }: { atmosphere: StageAtmosphere }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -75,19 +70,16 @@ export function StageMasthead({ atmosphere }: { atmosphere: StageAtmosphere }) {
     <div className="stage-masthead">
       <div className="masthead-left">
         <span className="masthead-eyebrow" data-over-water="">
-          {date.format(now)}
-          {lunar ? `　农历${lunar}` : ''}
+          <span className="masthead-date">{date.format(now)}</span>
+          {lunar && <span>农历{lunar}</span>}
         </span>
         <p data-over-water="" className="masthead-greeting">
           {greetingFor(now.getHours())}
         </p>
       </div>
-      <div className="masthead-telemetry" aria-hidden>
-        <span className="telemetry-label">{atmosphere.modeLabel}</span>
-        <span className="telemetry-target">
-          <i className="telemetry-beacon" />
-          <strong>{atmosphere.targetName}</strong>
-        </span>
+      <div className="masthead-telemetry" data-over-water="" title={atmosphere.modeLabel}>
+        <i className="telemetry-beacon" aria-hidden />
+        <span className="truncate">{atmosphere.targetName}</span>
       </div>
     </div>
   )

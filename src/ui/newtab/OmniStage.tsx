@@ -763,7 +763,6 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     }
   }, [])
 
-  const places = web ? LAYOUT_PLACES[layout] : LAYOUT_PLACES.center
   useEffect(() => {
     if (!onAtmosphere) return
     if (address) {
@@ -853,8 +852,7 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
   }
 
   const box = (
-    <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
-      {places.headingOverBox && header}
+    <div ref={anchor} className="stage-search relative min-w-0" style={targetStyle}>
       <div className="relative">
         <OmniBox
           allowEmpty={!!task?.sources.length || !!pills.length}
@@ -1107,8 +1105,8 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
   )
 
   return (
-    <main className={cn('min-h-0 w-full flex-1', places.main)} data-layout={layout}>
-      {places.headingUp && header}
+    <main className={cn('min-h-0 w-full flex-1', !overlay && 'omni-stage overflow-y-auto')} data-layout={layout}>
+      {!overlay && <div className="stage-heading">{header}</div>}
       {box}
       {!overlay && dock({
         recipients: names.join('、'),
@@ -1120,25 +1118,4 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
       })}
     </main>
   )
-}
-
-const LAYOUT_PLACES: Record<LayoutId, { main: string; box: string; headingUp: boolean; headingOverBox: boolean }> = {
-  center: {
-    main: 'omni-stage flex flex-col items-center overflow-y-auto',
-    box: 'w-[min(840px,calc(100%-32px))] text-center [&>h1]:text-center',
-    headingUp: false,
-    headingOverBox: true,
-  },
-  start: {
-    main: 'flex flex-col items-start justify-center-safe overflow-y-auto py-12 pl-[max(6vw,64px)] pr-[64px]',
-    box: 'mb-[10vh] w-[min(780px,100%)] text-left',
-    headingUp: false,
-    headingOverBox: true,
-  },
-  split: {
-    main: 'grid content-center items-center gap-x-[6vw] gap-y-8 overflow-y-auto px-[max(5vw,56px)] md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]',
-    box: 'w-full text-left',
-    headingUp: true,
-    headingOverBox: false,
-  },
 }

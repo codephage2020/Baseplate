@@ -130,13 +130,9 @@ export function AmbientDock({
         )}
         <nav aria-label="快捷入口" className="pin-gallery">
           {pins.slice(0, 6).map((p) => (
-            <a data-over-water="" key={p.url} href={p.url} title={p.title} aria-label={p.title} className="pin-tile">
-              <div className="pin-tile-top">
-                <PinVisual site={p} />
-                <ArrowUpRight className="pin-arrow" aria-hidden />
-              </div>
+            <a data-over-water="" key={p.url} href={p.url} title={`${p.title} (${hostOf(p.url)})`} aria-label={p.title} className="pin-tile">
+              <PinVisual site={p} />
               <span className="pin-title truncate">{p.title}</span>
-              <span className="pin-host truncate">{hostOf(p.url)}</span>
             </a>
           ))}
         </nav>
