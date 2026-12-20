@@ -10,15 +10,10 @@ export type IconPresence = 'maybe' | 'yes' | 'no'
 
 export function useIconPresence(src: string, size: number): IconPresence {
   const [presence, setPresence] = useState<IconPresence>('maybe')
+  const bundled = typeof location !== 'undefined' && src.startsWith(`${location.origin}/`) && !src.includes('/_favicon/')
   useEffect(() => {
     setPresence('maybe')
-    if (!src) return
-    // The extension's own file (a platform icon shipped with the build, say):
-    // it is there, whatever the browser has cached — no check, no first-letter flash.
-    if (typeof location !== 'undefined' && src.startsWith(`${location.origin}/`) && !src.includes('/_favicon/')) {
-      setPresence('yes')
-      return
-    }
+    if (!src || bundled) return
     if (typeof window === 'undefined' || !window.newtab) return
     let current = true
     const image = new Image()
@@ -35,6 +30,6 @@ export function useIconPresence(src: string, size: number): IconPresence {
         if (current) setPresence('no')
       })
     return () => void (current = false)
-  }, [src, size])
-  return presence
+  }, [src, size, bundled])
+  return bundled ? 'yes' : presence
 }

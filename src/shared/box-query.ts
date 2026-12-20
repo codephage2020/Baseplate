@@ -48,8 +48,7 @@ const AI_COLORS: Record<string, string> = {
 }
 const SITE_COLORS = ['#C65645', '#3276B1', '#7A5AF8', '#18864B', '#B76519', '#0E7490']
 
-/** A platform's brand colour — the ground its white mark sits on, here and
-    in Settings and the box's rows (the shipped icons are white on purpose). */
+/** Accent for the selected platform and its fallback initial. */
 export function platformColor(id: string): string {
   return AI_COLORS[id] ?? '#626466'
 }

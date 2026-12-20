@@ -924,10 +924,10 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
               }}
             >
               {multi && chosen.length > 1 ? (
-                <span className="flex -space-x-1.5">
+                <span className="flex gap-0.5">
                   {chosen.slice(0, 3).map((id) => {
                     const p = platforms.find((item) => item.id === id)
-                    return p && <PlatformMark key={id} platform={p} favicon={favicons[id]} size={20} className="size-5 rounded-full" />
+                    return p && <PlatformMark key={id} platform={p} favicon={favicons[id]} size={18} />
                   })}
                 </span>
               ) : (

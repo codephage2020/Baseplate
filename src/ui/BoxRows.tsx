@@ -17,27 +17,22 @@ export function targetContrast(hex: string): string {
 }
 
 export function TargetMark({ target, favicon, size = 24, className }: { target: BoxTarget; favicon?: string; size?: number; className?: string }) {
-  // A platform's mark carries its own brand tile (its shipped icon is white);
-  // a site's or engine's coloured icon sits on a light wash of the target's
-  // colour — never on the colour itself, which would swallow it.
   if (target.kind === 'ai') return <PlatformMark platform={target.platform} favicon={favicon} size={size} className={className} />
   return (
     <span
-      className={cn('inline-grid shrink-0 place-items-center overflow-hidden rounded-sm leading-none font-semibold', className)}
-      style={{ width: size, height: size, backgroundColor: `${target.color}1F`, color: targetContrast(target.color), fontSize: size * 0.5 }}
+      className={cn('inline-grid shrink-0 place-items-center font-semibold leading-none', className)}
+      style={{ width: size, height: size, fontSize: size * 0.5 }}
       aria-hidden
     >
-      <SiteMark target={target} size={Math.max(14, size - 8)} />
+      <SiteMark target={target} size={size} />
     </span>
   )
 }
 
-/** A search site's or engine's icon, shipped with the build
-    (public/sites/<id>.png): every target has one, whatever the browser has
-    cached — the same guarantee the platforms' own icons have. */
 export function siteIconOf(target: Exclude<BoxTarget, { kind: 'ai' }>): string {
   const id = target.kind === 'engine' ? target.engine.id : target.source.key
-  return `${location.origin}/sites/${id}.png`
+  const format = target.kind === 'engine' && id !== 'duckduckgo' ? 'svg' : 'png'
+  return `${location.origin}/sites/${id}.${format}`
 }
 
 /** A search site's icon in the target's tile, falling back to its initial
@@ -50,7 +45,11 @@ export function SiteMark({ target, size }: { target: Exclude<BoxTarget, { kind: 
   if (broken || presence !== 'yes') return <>{target.name.slice(0, 1)}</>
   return (
     <img
-      className="size-full object-contain dark:bg-white"
+      className={cn(
+        'size-full object-contain',
+        target.kind === 'site' && 'rounded-sm dark:bg-white',
+        target.kind === 'engine' && target.engine.id === 'baidu' && 'dark:brightness-0 dark:invert',
+      )}
       src={src}
       alt=""
       width={size}

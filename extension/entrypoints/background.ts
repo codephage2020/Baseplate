@@ -20,7 +20,8 @@ import {
   normalizeUrl,
   platformById,
   platformForHost,
-  SITE_PLATFORMS,
+  SITE_PLATFORM_IDS,
+  type SitePlatformId,
   type PlatformId,
 } from '../../src/shared/platforms'
 import { AdapterHost } from '../lib/adapter-host'
@@ -50,19 +51,10 @@ export function broadcast(name: string, value: unknown = null): void {
   })
 }
 
-/** A platform's icon, shipped with the extension (public/platform/<id>.png): every platform has one, whatever the browser has cached.
-    The paths are getURL's own literal list, so each call passes one. */
-const platformIconOf = (id: PlatformId) => {
-  const paths: Record<string, '/platform/chatgpt.png' | '/platform/claude.png' | '/platform/deepseek.png' | '/platform/doubao.png' | '/platform/kimi.png' | '/platform/tongyi.png' | '/platform/yuanbao.png'> = {
-    chatgpt: '/platform/chatgpt.png',
-    claude: '/platform/claude.png',
-    deepseek: '/platform/deepseek.png',
-    doubao: '/platform/doubao.png',
-    kimi: '/platform/kimi.png',
-    tongyi: '/platform/tongyi.png',
-    yuanbao: '/platform/yuanbao.png',
-  }
-  return browser.runtime.getURL(paths[id])
+/** WXT checks each bundled path against the extension's public files. */
+function platformIconOf(id: SitePlatformId) {
+  if (id === 'doubao' || id === 'tongyi') return browser.runtime.getURL(`/platform/${id}.png` as const)
+  return browser.runtime.getURL(`/platform/${id}.svg` as const)
 }
 
 /** A site's own page: the tab already open on it, else a new one. */
@@ -313,7 +305,7 @@ const handlers: Record<string, (...args: never[]) => unknown> = {
       // In the user's order.
       platforms: inOrder(settings.order),
       enabled,
-      favicons: Object.fromEntries(SITE_PLATFORMS.map((p) => [p.id, platformIconOf(p.id)])),
+      favicons: Object.fromEntries(SITE_PLATFORM_IDS.map((id) => [id, platformIconOf(id)])),
       health: await health.snapshot(),
     }
   },
