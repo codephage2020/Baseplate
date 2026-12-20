@@ -339,7 +339,7 @@ describe('the rows under the box', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Tab' })
     // The chip belongs to the composer, alongside the text field.
     const chip = await screen.findByLabelText('取消搜索范围')
-    const inputRow = screen.getByRole('textbox').closest('[data-slot=composer]')?.querySelector('.omni-tools')
+    const inputRow = screen.getByRole('textbox').parentElement
     expect(chip.parentElement?.parentElement).toBe(inputRow)
     expect(chip.parentElement?.textContent).toContain('GitHub')
     // The placeholder says where the words go now.
@@ -902,6 +902,21 @@ it('keeps the drawer closed until wheel or shortcut and restores the stage on Es
   expect(screen.getByRole('dialog', { name: '工作抽屉' })).toBeTruthy()
 })
 
+it('opens context from the inline @ button and returns to the draft with Escape', async () => {
+  const { api } = fakeNewTab()
+  api.context = { list: async () => [], read: vi.fn() }
+  render(<App />)
+  const box = await screen.findByRole('textbox') as HTMLTextAreaElement
+  expect(box.placeholder).toBe('搜索、提问或输入网址')
+  fireEvent.change(box, { target: { value: '整理一下' } })
+  fireEvent.click(screen.getByRole('button', { name: '引用上下文' }))
+  expect(screen.getByRole('listbox', { name: '选择平台' })).toBeTruthy()
+  expect(box.value).toBe('整理一下 @')
+  fireEvent.keyDown(box, { key: 'Escape' })
+  expect(box.value.trim()).toBe('整理一下')
+  expect(api.context.read).not.toHaveBeenCalled()
+})
+
 it('summarizes the active group in one click without sending the draft', async () => {
   const { api } = fakeNewTab()
   const pages = [1, 2].map(id => ({ id, title: '网页' + id, url: 'https://example.org/' + id }))
@@ -940,16 +955,18 @@ it('shows adapter snapshots and sends a review only after both answers finish', 
   expect(await screen.findByText('综合结论')).toBeTruthy()
 })
 
-describe('the AI orchestra rail and editorial masthead', () => {
-  it('switches single AI and toggles multi-AI platforms in one click from the composer rail', async () => {
+describe('the platform picker and masthead', () => {
+  it('keeps platforms behind the current mark and supports comparing several', async () => {
     const { api } = fakeNewTab()
     render(<App />)
     await screen.findByRole('textbox')
-    fireEvent.click(screen.getByRole('button', { name: '快捷切换 Kimi' }))
+    expect(screen.queryByRole('listbox', { name: '选择平台' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /快捷切换/ })).toBeNull()
+    fireEvent.click(screen.getByLabelText('切换平台，当前Claude'))
+    fireEvent.click(screen.getByTitle('Kimi'))
     expect(screen.getByLabelText('切换平台，当前Kimi')).toBeTruthy()
-    // Turning on multi-mode lets one click add another platform directly from the rail.
     fireEvent.click(screen.getByRole('button', { name: '多家' }))
-    fireEvent.click(screen.getByRole('button', { name: '快捷切换 DeepSeek' }))
+    fireEvent.click(screen.getByTitle('DeepSeek'))
     expect(screen.getByLabelText('切换平台，当前DeepSeek、Kimi')).toBeTruthy()
     const box = screen.getByRole('textbox')
     fireEvent.change(box, { target: { value: '对比一下两者' } })
@@ -964,7 +981,8 @@ describe('the AI orchestra rail and editorial masthead', () => {
     await screen.findByRole('textbox')
     expect(document.querySelector('.stage-masthead')).toBeTruthy()
     expect(document.querySelector('.masthead-telemetry')?.textContent).toContain('Claude')
-    fireEvent.click(screen.getByRole('button', { name: '快捷切换 DeepSeek' }))
+    fireEvent.click(screen.getByLabelText('切换平台，当前Claude'))
+    fireEvent.click(screen.getByTitle('DeepSeek'))
     await waitFor(() => expect(document.querySelector('.masthead-telemetry')?.textContent).toContain('DeepSeek'))
     first.unmount()
     fakeNewTab({ widgets: { clock: false } })

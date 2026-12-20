@@ -491,7 +491,6 @@ body {
   --edge: rgb(28 24 19 / 0.10);
   --edge-strong: rgb(28 24 19 / 0.18);
   --wash: rgb(28 24 19 / 0.052);
-  --bezel: rgb(255 253 249 / 0.44);
   --surface: rgb(255 253 250 / 0.86);
   --surface-elevated: rgb(255 254 252 / 0.96);
   --tile: rgb(255 253 249 / 0.66);
@@ -515,7 +514,6 @@ body {
   --edge: rgb(255 248 238 / 0.105);
   --edge-strong: rgb(255 248 238 / 0.19);
   --wash: rgb(255 248 238 / 0.062);
-  --bezel: rgb(255 248 238 / 0.045);
   --surface: rgb(20 19 22 / 0.80);
   --surface-elevated: rgb(27 25 29 / 0.94);
   --tile: rgb(22 21 25 / 0.60);
@@ -943,32 +941,19 @@ body {
   pointer-events: none;
 }
 
-/* --- Flagship Double-Bezel Machined Omni-Instrument --- */
+/* New tab search box */
 .new-tab [data-slot='composer'].omni-shell {
-  position: relative;
-  overflow: visible;
-  padding: 5px;
-  border-radius: 26px;
-  border: 1px solid color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 22%, var(--edge));
-  background: var(--bezel);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 8%, transparent),
-    var(--depth);
-  backdrop-filter: blur(28px) saturate(1.45);
-  -webkit-backdrop-filter: blur(28px) saturate(1.45);
+  border: 1px solid var(--edge-strong);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--depth);
   text-align: left;
-  transition:
-    border-color 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .new-tab [data-slot='composer'].omni-shell:focus-within {
-  border-color: color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 48%, var(--edge-strong));
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 11%, transparent),
-    0 24px 64px -18px color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 22%, rgb(0 0 0 / 0.35)),
-    var(--depth-focus);
+  border-color: color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 42%, var(--edge-strong));
+  background: var(--surface-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 9%, transparent), var(--depth);
 }
 
 .new-tab [data-slot='composer'].intent-ai {
@@ -982,40 +967,6 @@ body {
 }
 .new-tab [data-slot='composer'].intent-direct {
   --aura-beam: #0D9488;
-}
-
-.omni-deck {
-  position: relative;
-  border-radius: 21px;
-  border: 1px solid var(--edge);
-  background: var(--surface);
-  overflow: hidden;
-  transition: background-color 240ms ease-out;
-}
-.new-tab [data-slot='composer']:focus-within .omni-deck {
-  background: var(--surface-elevated);
-}
-
-/* Razor-sharp chromatic top optical seam across the recessed deck */
-.omni-deck::before {
-  content: '';
-  position: absolute;
-  inset: 0 24px auto;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 70%, transparent) 24%,
-    color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 88%, var(--stage-accent-2, var(--brand-mate))) 50%,
-    color-mix(in srgb, var(--stage-accent-2, var(--brand-mate)) 72%, transparent) 76%,
-    transparent
-  );
-  opacity: 0.65;
-  pointer-events: none;
-  transition: opacity 280ms ease-out;
-}
-.new-tab [data-slot='composer']:focus-within .omni-deck::before {
-  opacity: 1;
 }
 
 .new-tab [data-box-menu],
@@ -1034,43 +985,8 @@ body {
 .composer-body {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 14px;
-  padding: 18px 18px 16px 20px;
-}
-
-/* Luminous Optical Lens left of the input */
-.intent-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 24%, var(--edge));
-  background: color-mix(in srgb, var(--aura-beam, var(--target-color, var(--brand))) 12%, var(--wash));
-  color: var(--aura-beam, var(--target-color, var(--brand-text)));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
-  transition:
-    background-color 240ms ease-out,
-    border-color 240ms ease-out,
-    color 240ms ease-out;
-}
-.intent-mark svg {
-  width: 17px;
-  height: 17px;
-}
-.lens-stack {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.lens-stack > span {
-  border: 1.5px solid var(--surface-elevated);
-  margin-left: -6px;
-}
-.lens-stack > span:first-child {
-  margin-left: 0;
+  gap: 12px;
+  padding: 12px;
 }
 
 .composer-body textarea {
@@ -1085,230 +1001,35 @@ body {
   opacity: 0.72;
 }
 
-.new-tab .target-send {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  flex: none;
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 12px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-  box-shadow: 0 4px 12px rgb(28 24 19 / 0.16);
-}
-.new-tab [data-slot='composer']:focus-within .target-send:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    var(--target-color, var(--brand-fill)),
-    color-mix(in srgb, var(--target-color, var(--brand-fill)) 74%, var(--stage-accent-2, var(--brand-mate)))
-  );
-  color: var(--target-foreground, #fff);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--target-color, var(--brand)) 38%, transparent);
-}
-.new-tab [data-slot='composer'].intent-search .target-send:not(:disabled) {
-  background: #0284C7;
-  color: #fff;
-}
-.new-tab [data-slot='composer'].intent-direct .target-send:not(:disabled) {
-  background: #0D9488;
-  color: #fff;
-}
-.new-tab .target-send:disabled {
-  background: var(--wash);
-  color: var(--ink-soft);
-  border: 1px solid var(--edge);
-  opacity: 0.84;
-  cursor: default;
-  box-shadow: none;
-}
-
-/* --- Console Control Bar (.omni-tools) --- */
-.omni-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 18px 10px;
-  border-top: 1px solid var(--wash);
-  font-size: 11px;
-  min-height: 44px;
-}
-
-.omni-tools button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  min-width: 0;
-  border-radius: 8px;
-  border: 1px solid var(--edge);
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 500;
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    background-color 180ms ease-out,
-    border-color 180ms ease-out,
-    color 180ms ease-out,
-    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.omni-tools button:active {
-  transform: scale(0.96);
-}
-@media (hover: hover) {
-  .omni-tools button:hover {
-    color: var(--ink);
-    border-color: var(--edge-strong);
-    background: var(--wash);
-  }
-}
-
-.context-count {
-  font-style: normal;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  padding: 0 5px;
-  border-radius: 99px;
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.omni-tools span[role='group'] {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-}
-.omni-tools span[role='group'] button {
-  border-color: var(--edge);
-  background: var(--wash);
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-.omni-tools span[role='group'] button[aria-pressed='true'] {
-  color: var(--brand-text);
-  background: var(--accent);
-  border-color: color-mix(in srgb, var(--brand) 38%, transparent);
-  font-weight: 600;
-}
-
-.omni-tools kbd {
-  font-size: 10px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--wash);
-  border-color: var(--edge);
-  color: var(--ink-soft);
-}
-
-/* --- Tactile Hardware AI Orchestra Key-Deck (7 Machined Keys) --- */
-.orchestra-deck {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 5px;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--wash);
-  background: color-mix(in srgb, var(--wash) 75%, transparent);
-}
-
-.orchestra-key {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  min-width: 0;
-  padding: 0 6px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 200ms ease-out,
-    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.orchestra-name {
+.composer-body textarea[rows="1"]:placeholder-shown {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.orchestra-led {
-  position: absolute;
-  left: 22%;
-  right: 22%;
-  bottom: 2px;
-  height: 2px;
-  border-radius: 99px;
-  background: var(--key-color, var(--brand));
-  opacity: 0;
-  transform: scaleX(0.35);
-  transition: opacity 220ms ease-out, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+.composer-body .target-send {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+  color: var(--paper);
+  background: var(--ink);
 }
-
-.orchestra-index {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  font-style: normal;
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  font-weight: 700;
-  line-height: 1;
-  min-width: 13px;
-  height: 13px;
-  display: grid;
-  place-items: center;
-  padding: 0 3px;
-  border-radius: 99px;
-  background: var(--key-color, var(--brand));
-  color: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
-}
-
-.orchestra-key[data-active='true'] {
-  color: var(--ink);
-  font-weight: 600;
-  background: var(--surface-elevated);
-  border-color: color-mix(in srgb, var(--key-color, var(--brand)) 34%, var(--edge));
-  box-shadow:
-    0 2px 8px color-mix(in srgb, var(--key-color, var(--brand)) 14%, rgb(0 0 0 / 0.10)),
-    inset 0 1px 0 rgb(255 255 255 / 0.14);
-}
-.orchestra-key[data-active='true'] .orchestra-led {
+.composer-body .target-send:disabled {
+  color: var(--ink-soft);
+  background: var(--wash);
   opacity: 1;
-  transform: scaleX(1);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--key-color, var(--brand)) 75%, transparent);
 }
 
-@media (hover: hover) {
-  .orchestra-key:not([data-active='true']):hover {
-    color: var(--ink);
-    background: var(--tile);
-    border-color: var(--edge);
-    transform: translateY(-1px);
+@container (max-width: 480px) {
+  .composer-body {
+    gap: 4px;
+    padding: 8px;
   }
-}
-.orchestra-key:active {
-  transform: scale(0.97);
+  .composer-body textarea {
+    font-size: 15px;
+  }
 }
 
 .context-pill {
@@ -1778,15 +1499,6 @@ body {
   border: 0;
   border-radius: 0 0 22px 22px;
 }
-.new-tab .command-layer .omni-deck {
-  border: 0;
-  background: transparent;
-  border-radius: 0 0 22px 22px;
-}
-.new-tab .command-layer .omni-deck::before {
-  display: none;
-}
-
 /* --- Editorial Multi-AI Reply & Cross-Review Desk --- */
 .reply-stage {
   margin-top: 22px;
@@ -1822,10 +1534,31 @@ body {
   cursor: default;
 }
 .reply-stage .target-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
   height: 32px;
   background: var(--brand-fill);
   color: #fff;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--brand) 32%, transparent);
+}
+.new-tab .reply-stage .target-send:disabled {
+  background: var(--wash);
+  color: var(--ink-soft);
+  border: 1px solid var(--edge);
+  opacity: 0.84;
+  cursor: default;
+  box-shadow: none;
 }
 .reply-stage article.reply-pane {
   overflow: hidden;
@@ -1913,9 +1646,6 @@ body {
 .site-grid a > span:first-child {
   box-shadow: var(--shadow-rest);
 }
-.new-tab .composer-body button[aria-label='网页搜索']:disabled {
-  opacity: 0.85;
-}
 .new-tab .quick-tools + div[data-box-menu] {
   margin-top: 14px;
 }
@@ -1936,14 +1666,6 @@ body {
 }
 
 @media (max-width: 820px) {
-  .orchestra-deck {
-    grid-template-columns: repeat(7, auto);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .orchestra-name {
-    display: none;
-  }
   .pin-gallery {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1959,8 +1681,7 @@ body {
   .header-btn-wide span,
   .header-btn-wide kbd,
   .wordmark-text,
-  .top-clock > span,
-  .omni-tools kbd {
+  .top-clock > span {
     display: none;
   }
   .header-btn-wide {
@@ -1988,41 +1709,9 @@ body {
   .new-tab main.omni-stage {
     padding-top: 4.5vh;
   }
-  .composer-body {
-    padding: 14px 12px 12px 14px;
-    gap: 9px;
-  }
-  .intent-mark {
-    width: 32px;
-    height: 32px;
-  }
-  .composer-body textarea {
-    font-size: 15px;
-  }
-  .composer-body textarea:placeholder-shown {
-    height: 24px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .new-tab .target-send {
-    height: 34px;
+  .reply-stage .target-send {
     padding: 0 12px;
     font-size: 12px;
-  }
-  .omni-tools {
-    gap: 5px;
-    padding: 8px 10px;
-  }
-  .omni-tools button {
-    padding: 0 7px;
-  }
-  .orchestra-deck {
-    padding: 6px 8px 8px;
-  }
-  .orchestra-key {
-    height: 32px;
-    padding: 0 6px;
   }
   .pin-tile {
     padding: 10px 10px 9px;

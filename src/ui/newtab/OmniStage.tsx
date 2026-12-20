@@ -1,5 +1,4 @@
-import { Kbd } from '../Kbd'
-import { Columns2 } from 'lucide-react'
+import { AtSign, ChevronDown, Columns2, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Attachment, ChatChoices, ChatOptions, ContextApi, ContextSource } from '../../shared/ipc'
@@ -148,6 +147,7 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
   const [selected, setSelected] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(false)
   const [found, setFound] = useState<{ tabs: OpenTab[]; sites: Site[]; hidden: string[] }>({ tabs: [], sites: [], hidden: [] })
+  const [extrasOpen, setExtrasOpen] = useState(false)
   const [multi, setMulti] = useState(false)
   const [picked, setPicked] = useState<PlatformId[]>(() => {
     const start = platform ? [platform] : overlay?.submit ? [] : rememberedPick()
@@ -745,11 +745,15 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     const away = (event: globalThis.PointerEvent) => {
       if (anchor.current?.contains(event.target as Node)) return
       setChoosing(false)
+      setExtrasOpen(false)
       setSelected(null)
       setDismissed(true)
     }
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setChoosing(false)
+      if (event.key === 'Escape') {
+        setChoosing(false)
+        setExtrasOpen(false)
+      }
     }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', escape)
@@ -795,11 +799,14 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     if (!c) return !single || !!query
     return c.models.length > 1 || c.efforts.length > 0 || (single && (c.model || options[id]?.model))
   })
-  const showExtras = !overlay?.submit && !scope && currentTarget?.kind === 'ai' && (
+  const canShowExtras = !overlay?.submit && !scope && currentTarget?.kind === 'ai' && (
     files.length > 0 || (!localFilter && !address && !query.startsWith('/') && (filesAllowed || hasControls))
   )
+  const foldExtras = web && !query && !multi && !task && !pills.length && !files.length
+  const showExtras = canShowExtras && (!foldExtras || extrasOpen)
   // The box names its aim itself — including a pin, which changes the aim more
   // than any target: what is typed goes only to that scope, and the words say so.
+  const targetName = multi ? names.join('、') : currentTarget?.name
   const placeholder = scope
     ? scope.local
       ? `只在${scope.name}里找，Esc 取消`
@@ -810,7 +817,9 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
         ? `用 ${currentTarget.name} 搜索，或输入网址`
         : currentTarget.kind === 'site'
           ? `在 ${currentTarget.name} 搜索，或输入网址`
-          : `${web ? `问 ${multi ? names.join('、') : currentTarget.name}，或输入网址` : `问 ${multi ? names.join('、') : currentTarget.name}`}`
+          : web && (context || overlay?.submit) && !multi
+            ? '搜索、提问或输入网址'
+            : `问 ${targetName}${web ? '，或输入网址' : ''}`
   const sendLabel = task ? '提问' : atQuery !== null ? undefined
     : primary.type === 'switch' ? '切换'
     : localFilter ? primary.type === 'scope' ? '锁定' : '打开'
@@ -818,13 +827,19 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     : scope || currentTarget?.kind === 'site' ? '站内搜'
     : search || currentTarget?.kind === 'engine' ? '搜索'
     : '提问'
-  // One platform or several, on the box itself: the switch the page is asked
-  // for most often is not a thing to find in a panel's foot.
   const modeSwitch = usable.length > 1 && (
-    <span role="group" aria-label="问几家" className="ml-auto">
-      <button type="button" aria-label={multi ? '一家' : '多家'} aria-pressed={multi} onClick={() => setMultiMode(!multi)}>
-        <Columns2 size={12}/>{multi ? '退出对比' : '多平台对比'}
-      </button>
+    <span role="group" aria-label="问几家" className="inline-flex">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={multi ? '一家' : '多家'}
+        title={multi ? '退出对比' : '多平台对比'}
+        aria-pressed={multi}
+        className="aria-pressed:bg-accent aria-pressed:text-foreground"
+        onClick={() => setMultiMode(!multi)}
+      >
+        <Columns2 />
+      </Button>
     </span>
   )
 
@@ -837,81 +852,12 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
     requestAnimationFrame(() => composer.current?.focus())
   }
 
-  /** One-click platform switch or multi-AI orchestra toggle from the composer rail. */
-  const quickPick = (id: PlatformId) => {
-    if (multi) {
-      const next = picked.includes(id)
-        ? picked.length > 1 ? picked.filter((x) => x !== id) : picked
-        : [...picked, id]
-      setPicked(next)
-      store(LAST_PICK, JSON.stringify(next))
-      const head = next.includes(id) ? id : next[0]
-      if (head) {
-        setTargetId(`ai:${head}`)
-        rememberTarget(`ai:${head}`)
-      }
-    } else {
-      setTargetId(`ai:${id}`)
-      rememberTarget(`ai:${id}`)
-      setPicked([id])
-      store(LAST_PICK, JSON.stringify([id]))
-    }
-    setChoosing(false)
-    setSelected(null)
-    composer.current?.focus()
-  }
-
-  const lensVisual =
-    !scope && currentTarget?.kind === 'ai' ? (
-      multi && chosen.length > 1 ? (
-        <span className="lens-stack">
-          {chosen.slice(0, 3).map((id) => {
-            const p = platforms.find((item) => item.id === id)
-            return p ? <PlatformMark key={id} platform={p} favicon={favicons[id]} size={15} className="size-4 rounded-full" /> : null
-          })}
-        </span>
-      ) : (
-        <PlatformMark platform={currentTarget.platform} favicon={favicons[currentTarget.platform.id]} size={20} className="size-5 rounded-sm" />
-      )
-    ) : undefined
-
-  const orchestraDeck =
-    web && usable.length > 1 && !overlay?.submit && !scope && !zen && (
-      <div className="orchestra-deck" aria-label="快捷切换 AI 平台">
-        {usable.slice(0, 7).map((p) => {
-          const order = chosen.indexOf(p.id)
-          const active = currentTarget?.kind === 'ai' && order >= 0
-          return (
-            <button
-              key={p.id}
-              type="button"
-              className="orchestra-key"
-              data-active={active}
-              data-multi={multi && active}
-              aria-label={`快捷切换 ${p.name}`}
-              aria-pressed={active}
-              style={{ '--key-color': platformColor(p.id) } as CSSProperties}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => quickPick(p.id)}
-            >
-              <PlatformMark platform={p} favicon={favicons[p.id]} size={18} className="size-4 rounded-sm" />
-              <span className="orchestra-name">{p.name}</span>
-              {multi && active && <em className="orchestra-index">{order + 1}</em>}
-              <i className="orchestra-led" aria-hidden />
-            </button>
-          )
-        })}
-      </div>
-    )
-
   const box = (
     <div ref={anchor} className={cn('relative w-full', places.box)} style={targetStyle}>
       {places.headingOverBox && header}
       <div className="relative">
         <OmniBox
           allowEmpty={!!task?.sources.length || !!pills.length}
-          lens={lensVisual}
-          deck={orchestraDeck}
           className={cn(
             'backdrop-blur-xl transition-shadow',
             multi && currentTarget?.kind === 'ai' && !scope && !address && !search && 'intent-multi',
@@ -946,36 +892,65 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
           }}
           onKey={onKey}
           sendLabel={sendLabel}
-          multi={multi && currentTarget?.kind === 'ai' && !scope && !address && !search}
-          badge={sendLabel === '提问' ? (multi ? `对比 ${chosen.length} 家` : `问 ${currentTarget?.name}`) : address ? '直达' : sendLabel}
           leading={scope ? (
-            // A pinned scope replaces the target switch in the toolbar:
-            // a small mark and a way out — the scope's own mark for a site
-            // (its target's, at a glance), plain words for the browser's own
-            // lists, which have no mark of their own.
-            <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+            <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 self-center rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
               {(() => {
                 if (!scope.local) {
                   const scopeTarget = targets.find((target) => target.kind === 'site' && target.source.key === scope.key)
                   if (scopeTarget) {
                     return (
-                      <span className="inline-flex items-center gap-1" title={`在 ${scope.name} 搜索`}>
+                      <span className="inline-flex min-w-0 items-center gap-1" title={`在 ${scope.name} 搜索`}>
                         <TargetMark target={scopeTarget} size={18} />
-                        <span className="font-semibold">{scope.name}</span>
+                        <span className="truncate font-semibold">{scope.name}</span>
                       </span>
                     )
                   }
                 }
-                return <span>{scope.local ? `只在${scope.name}里找` : `在 ${scope.name} 搜索`}</span>
+                return <span className="truncate">{scope.local ? `只在${scope.name}里找` : `在 ${scope.name} 搜索`}</span>
               })()}
               <button type="button" className="text-muted-foreground hover:text-foreground" aria-label="取消搜索范围" onClick={() => setScope(null)}>×</button>
             </span>
-          ) : (
+          ) : currentTarget && (
+            <Button
+              variant="ghost"
+              className="h-10 gap-1 px-1.5"
+              aria-label={`切换平台，当前${targetName}`}
+              title={`切换平台，当前${targetName}`}
+              aria-expanded={pickerShown}
+              aria-haspopup="listbox"
+              onClick={() => {
+                if (mention) setText(mention.rest)
+                setChoosing(!pickerShown)
+                setSelected(null)
+                composer.current?.focus()
+              }}
+            >
+              {multi && chosen.length > 1 ? (
+                <span className="flex -space-x-1.5">
+                  {chosen.slice(0, 3).map((id) => {
+                    const p = platforms.find((item) => item.id === id)
+                    return p && <PlatformMark key={id} platform={p} favicon={favicons[id]} size={20} className="size-5 rounded-full" />
+                  })}
+                </span>
+              ) : (
+                <TargetMark target={currentTarget} favicon={currentTarget.kind === 'ai' ? favicons[currentTarget.platform.id] : undefined} size={22} />
+              )}
+              <ChevronDown className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+          actions={!scope && (
             <>
+              {canShowExtras && foldExtras && (
+                <Button variant="ghost" size="icon" title="提问选项" aria-label="提问选项" aria-expanded={extrasOpen} onClick={() => setExtrasOpen(!extrasOpen)}>
+                  <SlidersHorizontal />
+                </Button>
+              )}
               {(context || overlay?.submit) && (
-                <button
-                  type="button"
-                  className="context-trigger"
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title="引用上下文"
+                  aria-label="引用上下文"
                   onClick={() => {
                     setText(mention ? mention.rest : (text && !/\s$/.test(text) ? text + ' ' : text) + '@')
                     setChoosing(false)
@@ -983,39 +958,21 @@ export function OmniStage({ zen, pins = [], overlay, dock, sourcesOpen, context,
                     composer.current?.focus()
                   }}
                 >
-                  <span>@ 上下文</span>
-                  {sourcesOpen.length > 0 && <em className="context-count">{sourcesOpen.length}</em>}
-                </button>
-              )}
-              {currentTarget && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0 self-center gap-1.5 rounded-full px-2.5"
-                  aria-label={`切换平台，当前${multi ? names.join('、') : currentTarget.name}`}
-                  aria-expanded={pickerShown}
-                  aria-haspopup="listbox"
-                  onClick={() => {
-                    if (mention) setText(mention.rest)
-                    setChoosing(!pickerShown)
-                    setSelected(null)
-                    composer.current?.focus()
-                  }}
-                >
-                  <i className="size-2 shrink-0 rounded-full bg-(--target-color)" />
-                  <span className="max-w-44 truncate">{multi ? names.join('、') : currentTarget.name}</span>
-                  <Kbd>Tab</Kbd>
+                  <AtSign />
                 </Button>
               )}
-              {search && <button type="button" className="ml-auto" onClick={() => currentTarget && executeTarget(currentTarget)}>⇧ Enter 问 AI</button>}
-              {!search && modeSwitch}
+              {search ? (
+                <Button variant="ghost" size="icon" aria-label="问 AI" title="问 AI (Shift + Enter)" onClick={() => currentTarget && executeTarget(currentTarget)}>
+                  <Sparkles />
+                </Button>
+              ) : modeSwitch}
             </>
           )}
           onSend={() => enter(highlight, false)}
           onSendAlt={web && !search && !multi && !pills.length && currentTarget?.kind === 'ai' && !scope && !task && !localFilter && !address && !query.startsWith('/') && atQuery === null ? () => web.search(query) : undefined}
           rows={web ? 1 : draft ? 8 : 3}
           disabled={busy || (!!localFilter && primary.type === 'none') || !currentTarget || (currentTarget.kind === 'ai' && (chosen.length === 0 || filesRefused))}
-          placeholder={task ? toolInfo(task).hint : web && (context || overlay?.submit) && !scope && !multi && currentTarget?.kind === 'ai' ? '搜索网页、直接提问，或键入 @ 挂载标签页上下文…' : placeholder}
+          placeholder={task ? toolInfo(task).hint : placeholder}
           onFiles={filesAllowed ? (dropped) => void readFiles(dropped).then((read) => setFiles((f) => [...f, ...read])) : undefined}
         />
         {/* What some targets add unfolds under the box, in a strip of the

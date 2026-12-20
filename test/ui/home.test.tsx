@@ -372,6 +372,10 @@ describe('Home as the browser new tab', () => {
   it('folds the model, strength and files strip away while a scope is pinned', async () => {
     installFakeApi({ choices: { claude: { models: [], efforts: [], files: true, documents: false } } })
     const { web } = setup()
+    const options = await screen.findByRole('button', { name: '提问选项' })
+    expect(options.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByTestId('attach-input')).toBeNull()
+    fireEvent.click(options)
     await screen.findByTestId('attach-input')
     // Pin the scope the way a person does: Tab on the prefix.
     const box = screen.getByRole('textbox') as HTMLTextAreaElement
