@@ -42,7 +42,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 export function SwitchRow({ label, hint, on, onCheckedChange }: { label: string; hint?: ReactNode; on: boolean; onCheckedChange(on: boolean): void }) {
   return (
     <label className="hairline-t -mt-0.5 flex cursor-pointer items-center gap-4 pt-2.5 first:border-t-0 first:pt-0 first:mt-0">
-      <span className="min-w-0 flex-1 @[480px]:w-[38%] @[480px]:shrink-0 @[480px]:grow-0">
+      <span className="min-w-0 flex-1 @[480px]:w-[38%] @[480px]:flex-none">
         <span className="text-sm">{label}</span>
         {hint && <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{hint}</span>}
       </span>

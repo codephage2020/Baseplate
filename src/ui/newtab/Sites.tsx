@@ -1,4 +1,3 @@
-import { bundledSiteIcon, monogram } from './AmbientDock'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -6,13 +5,14 @@ import { Plus, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { SITE_RADII, SITE_SIZES, DEFAULT_SITES, type NewTabApi, type SiteRow, type Site } from '../../shared/newtab'
+import type { NewTabApi, SiteRow, Site } from '../../shared/newtab'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AddSite } from './AddSite'
 import { Favicon } from './Favicon'
-import { reorderSites } from './sites-order'
+import { SiteIcon } from './SiteIcon'
+import { reorderSites, visibleSites } from './sites-order'
 import type { NewTabStore } from './store'
 
 /** How long the row that was undone stays offered. */
@@ -49,8 +49,7 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
   // Everything the row may show, in the order it shows it: the user's own (as
   // they arranged them), then the built-in ones they have not hidden or added.
   const customUrls = new Set(custom.map((site) => site.url))
-  const ranked = DEFAULT_SITES.filter((site) => !hidden.includes(site.url) && !customUrls.has(site.url))
-  const all = [...custom, ...ranked]
+  const all = visibleSites(custom, hidden)
 
   /** A drag either rearranges the user's own sites or takes one of the built-in ones into them. */
   const reorder = (from: Site, to: Site) => void update({ customSites: reorderSites(custom, from, to) })
@@ -71,7 +70,6 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
     setUndone([])
   }
 
-  const size = SITE_SIZES.find((option) => option.id === row.size) ?? SITE_SIZES[1]
   const on = (id: string) => rows.find((r) => r.id === id)?.on ?? false
 
   return (
@@ -80,7 +78,7 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
         <Tiles
           aria="常用网站"
           sites={all.slice(0, row.count)}
-          size={size}
+          size={row.size}
           radius={row.radius}
           showNames={row.showNames}
           api={api}
@@ -143,7 +141,7 @@ const DRAG_CLICK_PX = 5
 function Tiles(props: {
   aria: string
   sites: Site[]
-  size: (typeof SITE_SIZES)[number]
+  size: SiteRow['size']
   radius: SiteRow['radius']
   showNames: boolean
   api: NewTabApi
@@ -260,44 +258,12 @@ function HistoryTiles({ recent, hidden, onImage }: { recent: Site[] | null; hidd
   )
 }
 
-/** The corner a tile's icon ground carries, by the row's radius setting. */
-const RADIUS_CLASS: Record<SiteRow['radius'], string> = { sharp: 'rounded-sm', soft: 'rounded-md', round: 'rounded-full' }
-
-/** The icon's ground: crisp shipped site icon, cached favicon, or monogram fallback. */
-function IconGround({ site, size, radius }: { site: Site; size: (typeof SITE_SIZES)[number]; radius: SiteRow['radius']; onImage: boolean }) {
-  const [broken, setBroken] = useState(false)
-  const key = bundledSiteIcon(site.url)
-  return (
-    <span
-      aria-hidden="true"
-      data-has-img={key && !broken ? 'true' : undefined}
-      className={cn('site-icon-plate grid shrink-0 place-items-center overflow-hidden bg-(--wash) font-mono text-xs font-bold', RADIUS_CLASS[radius])}
-      style={{ width: size.tile, height: size.tile }}
-    >
-      {key && !broken ? (
-        <img
-          src={`/sites/${key}.png`}
-          alt=""
-          width={size.icon}
-          height={size.icon}
-          draggable={false}
-          className="object-contain"
-          style={{ width: size.icon, height: size.icon }}
-          onError={() => setBroken(true)}
-        />
-      ) : (
-        monogram(site.title)
-      )}
-    </span>
-  )
-}
-
 function SortableTile(props: {
   site: Site
   mine: boolean
   api: NewTabApi
   onImage: boolean
-  size: (typeof SITE_SIZES)[number]
+  size: SiteRow['size']
   radius: SiteRow['radius']
   /** Where the tile stands in the row: the entrance staggers by it. */
   index: number
@@ -343,7 +309,7 @@ function SortableTile(props: {
           {...dragAttributes}
           {...listeners}
         >
-          <IconGround site={site} size={size} radius={radius} onImage={onImage} />
+          <SiteIcon site={site} size={size} radius={radius} />
           {showName && (
             <span data-over-water="" className={cn('w-full truncate text-center font-semibold', onImage ? 'text-over [text-shadow:0_1px_6px_var(--color-over-shade)]' : 'text-muted-foreground')}>
               {site.title}

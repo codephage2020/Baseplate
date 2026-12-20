@@ -43,7 +43,7 @@ export function Choice<T extends string>({
             title={option.title ?? option.label}
             className={cn(
               'relative min-w-7 whitespace-nowrap rounded-md px-2.5 py-1 text-xs transition-colors duration-250 ease-out',
-              options.length >= 5 && '@max-[340px]:px-1',
+              options.length >= 5 && '@max-[340px]:px-1 @max-[270px]:px-0.5',
               chosen ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
             onClick={() => !chosen && onValueChange(option.id)}

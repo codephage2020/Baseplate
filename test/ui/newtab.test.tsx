@@ -872,6 +872,25 @@ describe('settings drawer', () => {
     expect(document.querySelector<HTMLCanvasElement>('.new-tab > canvas')?.style.opacity).toBe('1')
   })
 
+  it('applies the saved drawer width, supports keyboard resizing and restores the default', async () => {
+    const { prefs } = fakeNewTab({ sidebarWidth: 320 })
+    render(<App />)
+    await openSettings()
+    const handle = await screen.findByRole('separator', { name: '调整设置栏宽度' })
+    const width = () => document.documentElement.style.getPropertyValue('--settings-width')
+    expect(width()).toBe('320px')
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    expect(width()).toBe('336px')
+    expect(prefs.current.sidebarWidth).toBe(336)
+    fireEvent.keyDown(handle, { key: 'Home' })
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    expect(width()).toBe('280px')
+    fireEvent.doubleClick(handle)
+    expect(prefs.current.sidebarWidth).toBe(DEFAULT_PREFS.sidebarWidth)
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }))
+    await waitFor(() => expect(width()).toBe(''))
+  })
+
   it('opens on the right of the existing stage and closes with its button', async () => {
     installFakeApi()
     window.newtab = fakeNewTab().api

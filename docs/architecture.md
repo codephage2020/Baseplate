@@ -110,14 +110,11 @@ that folder unpacked in Chrome.
   target's colour under it, and folds away when the target does not add
   anything. Its send button is there from the first paint, named for what
   the target does (提问, 搜索, 站内搜), and disabled while the box is empty.
-  Settings are a
-  sidebar on the right (`EdgeSidebar`), opened by the page's settings button
-  in the corner (or the /settings command) — touching the page's right edge
-  no longer opens it — with its width dragged
-  by its left border and kept (`sidebarWidth`, 280–720px, 360 as made); a click
-  outside always closes it. It slides in from the edge while the page
-  beside it, so a change shows as it is picked. Nothing floats in
-  the page's corners: the layout is picked in Settings.
+  Settings open in a right-hand sheet from the settings button or
+  `/settings`. The page makes room for a live preview. Drag the left edge
+  or focus it and use the arrow keys to resize the sheet. The width stays
+  local (`sidebarWidth`, 360px by default, 280–560px up to half the viewport).
+  Double-click the edge to reset it. Below 640px the sheet fills the screen.
 - **The box** ([`Home.tsx`](../src/ui/Home.tsx) with `web`): Enter asks the
   chosen AI; text that is an address (`urlOf` in
   [`shared/newtab.ts`](../src/shared/newtab.ts): a scheme, or one word

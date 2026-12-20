@@ -11,9 +11,10 @@ import { Boundary, Crashed } from '../Boundary'
 import { Kbd } from '../Kbd'
 import type { ShellStore } from '../store'
 import { SettingsContent } from '../SettingsView'
+import { SettingsResizeHandle } from './SettingsResizeHandle'
 import type { PanelFailure } from '../../shared/ipc'
 import { applyTheme } from '../../shared/appearance'
-import { isLayoutId, OCEAN_SCALES, DEFAULT_SITES } from '../../shared/newtab'
+import { isLayoutId, OCEAN_SCALES } from '../../shared/newtab'
 import { COMMANDS, type BoxCommand } from '../../shared/commands'
 import { withMod } from '../../shared/keys'
 import { BUILTIN_SOURCES } from '../../shared/search-scopes'
@@ -24,6 +25,7 @@ import { BlobBackdrop } from './BlobBackdrop'
 import { useNewTab } from './context'
 import { Bookmarks } from './Bookmarks'
 import { Sites } from './Sites'
+import { visibleSites } from './sites-order'
 import { Home } from '../Home'
 
 /** What "/help" says: the box's own verbs and the prefixes it pins. */
@@ -291,6 +293,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
 
       <Sheet open={settings} onOpenChange={setSettings}>
         <SheetContent side="right" showCloseButton={false} className="settings-sheet gap-0 overflow-hidden">
+          <SettingsResizeHandle width={prefs.sidebarWidth} onWidth={(sidebarWidth) => void store.getState().update({ sidebarWidth })} />
           <SheetHeader className="page-gutter flex-row items-center justify-between py-3">
             <SheetTitle>设置</SheetTitle>
             <SheetClose className="grid size-8 place-items-center rounded-sm hover:bg-muted" aria-label="关闭设置">
@@ -325,7 +328,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           context={prefs.box.tabs ? api.context : undefined}
           recent={wantHistory ? api.recentHistory : undefined}
           zen={zen || !!round}
-          pins={rowOn('sites') ? [...prefs.customSites, ...DEFAULT_SITES.filter(p => !prefs.hiddenSites.includes(p.url) && !prefs.customSites.some(c => c.url === p.url))] : []}
+          pins={rowOn('sites') ? visibleSites(prefs.customSites, prefs.hiddenSites) : []}
           tools={!zen && prefs.aiTools ? { reader: prefs.box.tabs ? api : undefined } : undefined}
           layout={prefs.layout}
           web={{

@@ -1,9 +1,11 @@
 import { Circle, Square, Squircle, X } from 'lucide-react'
 import { useStore } from 'zustand'
-import { SITE_COUNTS, SITE_RADII, SITE_SIZES, type NewTabApi } from '../../shared/newtab'
+import { DEFAULT_SITES, SITE_COUNTS, SITE_RADII, SITE_SIZES, type NewTabApi } from '../../shared/newtab'
 import { Button } from '@/components/ui/button'
 import { Panel } from '../Panel'
 import { AddSite } from '../newtab/AddSite'
+import { SiteIcon } from '../newtab/SiteIcon'
+import { visibleSites } from '../newtab/sites-order'
 import type { NewTabStore } from '../newtab/store'
 import { Choice } from './Choice'
 import { Field, Section, SwitchRow } from './Section'
@@ -15,16 +17,30 @@ const RADIUS_ICONS = { sharp: Square, soft: Squircle, round: Circle } as const
 export function SitesSection({ api, store }: { api: NewTabApi; store: NewTabStore }) {
   const { prefs } = useStore(store)
   const update = store.getState().update
+  const sites = visibleSites(prefs.customSites, prefs.hiddenSites)
+  const preview = (sites.length ? sites : DEFAULT_SITES).slice(0, 3)
 
   return (
     <Section title="常用网址">
-      <Field label="最多显示" hint="以下选项用于底部抽屉的「全部站点」。拖动网站可调整顺序。">
+      <Field label="最多显示" hint="在抽屉的「全部站点」中拖动网站可排序。">
         <Choice
           label="常用网站的个数"
           value={String(prefs.siteRow.count)}
           options={SITE_COUNTS.map((count) => ({ id: String(count), label: String(count) }))}
           onValueChange={(count) => void update({ siteRow: { ...prefs.siteRow, count: Number(count) } })}
         />
+      </Field>
+      <Field label={sites.length ? '图标预览' : '图标示例'}>
+        <div role="group" aria-label="图标预览" className="flex w-full justify-evenly gap-2 rounded-md border bg-background px-2 py-3">
+          {preview.map((site) => (
+            <div key={site.url} className="flex min-w-0 max-w-24 flex-1 flex-col items-center gap-1.5" title={site.title}>
+              <div className="grid h-14 place-items-center">
+                <SiteIcon site={site} size={prefs.siteRow.size} radius={prefs.siteRow.radius} />
+              </div>
+              {prefs.siteRow.showNames && <span className="max-w-full truncate text-xs">{site.title}</span>}
+            </div>
+          ))}
+        </div>
       </Field>
       <Field label="图标大小">
         <Choice label="图标大小" value={prefs.siteRow.size} options={SITE_SIZES.map(({ id, label }) => ({ id, label }))}

@@ -3,7 +3,13 @@
 // either rearranges the user's own, or takes one of the browser's into them —
 // dropped on another of the user's, it lands where that one is; dropped on the
 // browser's, it joins the end. Kept out of the component so it can be checked.
-import type { Site } from '../../shared/newtab'
+import { DEFAULT_SITES, type Site } from '../../shared/newtab'
+
+/** The drawer and its preview share the same order and hidden-site rules. */
+export function visibleSites(custom: readonly Site[], hidden: readonly string[]): Site[] {
+  const customUrls = new Set(custom.map((site) => site.url))
+  return [...custom, ...DEFAULT_SITES.filter((site) => !hidden.includes(site.url) && !customUrls.has(site.url))]
+}
 
 export function reorderSites(custom: readonly Site[], from: Site, to: Site): Site[] {
   const target = custom.findIndex((site) => site.url === to.url)

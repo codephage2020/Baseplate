@@ -158,6 +158,30 @@ describe('Settings layout', () => {
   })
 })
 
+describe('Settings: 常用网址', () => {
+  it('previews the first visible sites at the chosen size and shape, including name visibility', async () => {
+    installFakeApi()
+    const page = await renderSettings('常用网址', fakeNewTab({
+      customSites: [{ title: '我的博客', url: 'https://blog.example/' }],
+      hiddenSites: ['https://github.com/'],
+    }))
+    const preview = screen.getByRole('group', { name: '图标预览' })
+    expect(within(preview).getByText('我的博客')).toBeTruthy()
+    expect(within(preview).queryByText('GitHub')).toBeNull()
+    const icon = preview.querySelector('img')!
+    expect(icon.getAttribute('src')).toBe('/sites/zh.png')
+    expect(icon.width).toBe(24)
+    fireEvent.click(screen.getByRole('button', { name: '大' }))
+    fireEvent.click(screen.getByRole('button', { name: '圆形' }))
+    expect(icon.width).toBe(30)
+    expect(icon.parentElement?.style.width).toBe('56px')
+    expect(icon.parentElement?.classList.contains('rounded-full')).toBe(true)
+    fireEvent.click(screen.getByRole('switch', { name: '显示网站名称' }))
+    expect(within(preview).queryByText('我的博客')).toBeNull()
+    await waitFor(async () => expect((await page.prefs()).siteRow).toMatchObject({ size: 'large', radius: 'round', showNames: false }))
+  })
+})
+
 describe('Settings: 外观', () => {
   it('previews all six backgrounds, follows the theme and remembers the selected one', async () => {
     installFakeApi()
