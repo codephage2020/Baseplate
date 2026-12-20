@@ -59,7 +59,9 @@ export function createNewTabStore(api: NewTabApi) {
     },
     async setBackground(file) {
       await api.setBackground(file)
-      set({ background: await api.background() })
+      const background = await api.background()
+      const { backdrop } = await api.prefs()
+      set((s) => ({ background, prefs: { ...s.prefs, backdrop } }))
     },
     async refreshPicture() {
       const result = await api

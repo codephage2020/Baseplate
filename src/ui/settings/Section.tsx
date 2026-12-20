@@ -12,7 +12,7 @@ export function Section({ title, hint, children }: { title: string; hint?: strin
   return (
     <section className="mb-5 last:mb-0" aria-label={title}>
       {hint && <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
-      <Panel className="flex flex-col gap-2.5 p-4">{children}</Panel>
+      <Panel className="p-4"><div className="flex flex-col gap-4">{children}</div></Panel>
     </section>
   )
 }
@@ -30,7 +30,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
         <span className="text-sm">{label}</span>
         {hint && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
       </div>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
+      <div className="@container flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   )
 }
@@ -41,12 +41,12 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
  *  sits where the other fields' controls begin. */
 export function SwitchRow({ label, hint, on, onCheckedChange }: { label: string; hint?: ReactNode; on: boolean; onCheckedChange(on: boolean): void }) {
   return (
-    <div className="hairline-t -mt-0.5 flex items-start gap-4 pt-2.5 first:border-t-0 first:pt-0 first:mt-0">
-      <div className="min-w-0 flex-1 @[480px]:w-[38%] @[480px]:shrink-0 @[480px]:grow-0">
+    <label className="hairline-t -mt-0.5 flex cursor-pointer items-center gap-4 pt-2.5 first:border-t-0 first:pt-0 first:mt-0">
+      <span className="min-w-0 flex-1 @[480px]:w-[38%] @[480px]:shrink-0 @[480px]:grow-0">
         <span className="text-sm">{label}</span>
-        {hint && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
-      </div>
+        {hint && <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{hint}</span>}
+      </span>
       <Switch checked={on} onCheckedChange={(next) => onCheckedChange(next === true)} aria-label={label} />
-    </div>
+    </label>
   )
 }

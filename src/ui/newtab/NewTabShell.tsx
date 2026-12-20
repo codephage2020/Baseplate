@@ -43,7 +43,7 @@ function BoxHelp() {
       <h3 className="mb-3 text-sm font-semibold">前缀（Tab 锁定）</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">
         {BUILTIN_SOURCES.slice(0, 12).map((source) => `${source.key} ${source.name}`).join('、')}
-        …… 全部在设置 → 新标签页里，也可以加自己的。只找浏览器自己的东西用 bm（书签）、hist（历史记录）、tabs（标签页）。
+        …… 全部在设置 → 搜索里，也可以加自己的。只找浏览器自己的东西用 bm（书签）、hist（历史记录）、tabs（标签页）。
       </p>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">回车搜索关键词、打开网址或提问，Shift + 回车将关键词交给 AI，{withMod('回车')} 搜索网页，↓ 选一行。</p>
     </div>
@@ -167,10 +167,11 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   // Bing's picture of the day, or a link's: fetched once (Bing once a day) and
   // shown as the backdrop, without holding the first paint for it.
   useEffect(() => {
+    const { prefs } = store.getState()
     if (prefs.backdrop !== 'picture') return
     if (prefs.picture.source === 'upload' || prefs.picture.source === 'library') return
     void store.getState().refreshPicture()
-  }, [prefs.backdrop, prefs.picture.source, prefs.picture.link, store])
+  }, [store])
   useEffect(() => applyTheme(prefs.theme), [prefs.theme])
   // The ocean paints for dark water; a light theme inverts it.
   const resolvedTheme = useResolvedTheme(prefs.theme)
@@ -196,7 +197,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
       data-settings-open={settings}
       data-zen={zen}
       data-chat={!!round}
-      data-backdrop={prefs.backdrop}
+      data-backdrop={prefs.backdrop === 'picture' && !picture ? 'plain' : prefs.backdrop}
       data-theme-mode={resolvedTheme}
       style={{ '--stage-accent': atmosphere.color, '--stage-accent-2': atmosphere.color2 } as CSSProperties}
       className="new-tab relative flex h-full flex-col overflow-hidden bg-background"
@@ -217,7 +218,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
           <BlobBackdrop palette={prefs.blobPalette} dark={resolvedTheme === 'dark'} />
         </Boundary>
       ) : (
-        prefs.backdrop !== 'plain' && (
+        (prefs.backdrop === 'ocean' || picture) && (
           // The ocean and the picture; only the ocean is inverted for a light
           // theme (the blobs take their own dimming, the picture none).
           <div

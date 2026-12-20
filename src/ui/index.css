@@ -484,11 +484,18 @@ body {
  * SOLSTICE INSTRUMENT STAGE — Precision Optical Architecture
  * ============================================================================ */
 
+.new-tab,
+.backdrop-preview {
+  --paper: #F4F0E8;
+  background-color: var(--paper);
+}
+:is(.new-tab, .backdrop-preview)[data-theme-mode='dark'] {
+  --paper: #08080A;
+}
 .new-tab {
   container: homepage / inline-size;
   --ink: #191613;
   --ink-soft: #635B52;
-  --paper: #F4F0E8;
   --edge: rgb(28 24 19 / 0.10);
   --edge-strong: rgb(28 24 19 / 0.18);
   --wash: rgb(28 24 19 / 0.052);
@@ -511,7 +518,6 @@ body {
 .new-tab[data-theme-mode='dark'] {
   --ink: #F5F2EB;
   --ink-soft: #9B948A;
-  --paper: #08080A;
   --edge: rgb(255 248 238 / 0.105);
   --edge-strong: rgb(255 248 238 / 0.19);
   --wash: rgb(255 248 238 / 0.062);
@@ -1398,7 +1404,7 @@ body {
   margin: 0;
 }
 .drawer-layer .site-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
   gap: 12px;
 }
 .drawer-layer .site-grid a {
@@ -1602,17 +1608,14 @@ body {
   background: transparent;
   backdrop-filter: none;
 }
+.settings-sheet section [data-slot='panel'] {
+  box-shadow: none;
+  backdrop-filter: none;
+}
 .settings-sheet section > [data-slot='panel'] {
   padding: 0;
   border: 0;
   background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-.settings-sheet section > [data-slot='panel'] > div {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 .settings-sheet:is([data-starting-style], [data-ending-style]) {
   translate: 100% 0;
@@ -1654,18 +1657,6 @@ body {
 }
 .new-tab main:has([data-box-menu]) .sites-dock {
   visibility: hidden;
-}
-
-@container (max-width: 560px) {
-  .site-grid[data-columns='8'],
-  .site-grid[data-columns='6'] {
-    grid-template-columns: repeat(4, minmax(0, 88px)) !important;
-  }
-}
-@container (max-width: 340px) {
-  .site-grid {
-    grid-template-columns: repeat(3, minmax(0, 84px)) !important;
-  }
 }
 
 @container homepage (max-width: 760px) {

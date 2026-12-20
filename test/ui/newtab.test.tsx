@@ -681,13 +681,25 @@ describe('the new tab sites', () => {
     expect(fireEvent.keyDown(tile, { key: ' ', code: 'Space' })).toBe(false)
   })
 
-  it('shows as many sites as Settings say, in as many columns, at the size picked', async () => {
+  it('skips history reads when both history sources are disabled', async () => {
+    const { api } = fakeNewTab({
+      box: { ...DEFAULT_PREFS.box, history: false },
+      rows: DEFAULT_PREFS.rows.map((row) => row.id === 'history' ? { ...row, on: false } : row),
+    })
+    api.recentHistory = vi.fn(async () => [])
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
+    await screen.findByRole('navigation', { name: '常用网站' })
+    expect(api.recentHistory).not.toHaveBeenCalled()
+  })
+
+  it('uses the saved tile count and size and lets the drawer fit columns to its width', async () => {
     fakeNewTab({ siteRow: { count: 6, columns: 5, size: 'small', radius: 'soft', showNames: true } })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '展开抽屉' }))
     const row = await screen.findByRole('navigation', { name: '常用网站' })
     expect([...row.querySelectorAll('a')].map((a) => a.getAttribute('title'))).toEqual(['GitHub', '知乎', '哔哩哔哩', '少数派', 'MDN', '掘金'])
-    expect(row.style.gridTemplateColumns).toContain('repeat(5')
+    expect(row.style.gridTemplateColumns).toBe('')
     const tile = row.querySelector('a span') as HTMLElement
     expect(tile.style.width).toBe('36px')
   })

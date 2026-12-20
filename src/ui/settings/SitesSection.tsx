@@ -1,13 +1,12 @@
 import { Circle, Square, Squircle, X } from 'lucide-react'
 import { useStore } from 'zustand'
-import { SITE_COLUMNS, SITE_COUNTS, SITE_RADII, SITE_SIZES, type NewTabApi } from '../../shared/newtab'
+import { SITE_COUNTS, SITE_RADII, SITE_SIZES, type NewTabApi } from '../../shared/newtab'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Panel } from '../Panel'
 import { AddSite } from '../newtab/AddSite'
 import type { NewTabStore } from '../newtab/store'
 import { Choice } from './Choice'
-import { Field, Section } from './Section'
+import { Field, Section, SwitchRow } from './Section'
 
 /** The corner a radius draws as: the icon is the shape itself. */
 const RADIUS_ICONS = { sharp: Square, soft: Squircle, round: Circle } as const
@@ -19,55 +18,32 @@ export function SitesSection({ api, store }: { api: NewTabApi; store: NewTabStor
 
   return (
     <Section title="常用网址">
-      <Field label="个数和每行" hint="拖动新标签页上的图标可以换位置。">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Choice
-            label="常用网站的个数"
-            value={String(prefs.siteRow.count)}
-            options={SITE_COUNTS.map((count) => ({ id: String(count), label: String(count) }))}
-            onValueChange={(count) => void update({ siteRow: { ...prefs.siteRow, count: Number(count) } })}
-          />
-          <Choice
-            label="每行几个"
-            value={String(prefs.siteRow.columns)}
-            options={SITE_COLUMNS.map((columns) => ({ id: String(columns), label: String(columns) }))}
-            onValueChange={(columns) => void update({ siteRow: { ...prefs.siteRow, columns: Number(columns) } })}
-          />
-        </div>
-      </Field>
-
-      <Field label="图标" hint="大小和圆角；名字显示在图标下面。">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Choice
-            label="图标大小"
-            value={prefs.siteRow.size}
-            options={SITE_SIZES.map((option) => ({ id: option.id, label: option.label }))}
-            onValueChange={(size) => void update({ siteRow: { ...prefs.siteRow, size } })}
-          />
-          <Choice
-            label="图标的圆角"
-            value={prefs.siteRow.radius}
-            options={SITE_RADII.map((option) => ({
-              id: option.id,
-              icon: RADIUS_ICONS[option.id],
-              title: option.label,
-            }))}
-            onValueChange={(radius) => void update({ siteRow: { ...prefs.siteRow, radius } })}
-          />
-        </div>
-      </Field>
-
-      <Field label="名字" hint="显示在图标下面。">
-        <Switch
-          aria-label="显示图标的名字"
-          checked={prefs.siteRow.showNames}
-          onCheckedChange={(on) => void update({ siteRow: { ...prefs.siteRow, showNames: on === true } })}
+      <Field label="最多显示" hint="以下选项用于底部抽屉的「全部站点」。拖动网站可调整顺序。">
+        <Choice
+          label="常用网站的个数"
+          value={String(prefs.siteRow.count)}
+          options={SITE_COUNTS.map((count) => ({ id: String(count), label: String(count) }))}
+          onValueChange={(count) => void update({ siteRow: { ...prefs.siteRow, count: Number(count) } })}
         />
       </Field>
+      <Field label="图标大小">
+        <Choice label="图标大小" value={prefs.siteRow.size} options={SITE_SIZES.map(({ id, label }) => ({ id, label }))}
+          onValueChange={(size) => void update({ siteRow: { ...prefs.siteRow, size } })} />
+      </Field>
+      <Field label="图标形状">
+        <Choice
+          label="图标形状"
+          value={prefs.siteRow.radius}
+          options={SITE_RADII.map(({ id, label }) => ({ id, label, icon: RADIUS_ICONS[id] }))}
+          onValueChange={(radius) => void update({ siteRow: { ...prefs.siteRow, radius } })}
+        />
+      </Field>
+      <SwitchRow label="显示网站名称" on={prefs.siteRow.showNames}
+        onCheckedChange={(showNames) => void update({ siteRow: { ...prefs.siteRow, showNames } })} />
 
       <Panel
-        title="自己添加的"
-        note={prefs.customSites.length > 0 ? `${prefs.customSites.length} 个` : '还没有'}
+        title="自定义网站"
+        note={prefs.customSites.length > 0 ? `${prefs.customSites.length} 个` : undefined}
       >
         {prefs.customSites.length > 0 && (
           <ul className="mb-2 flex flex-col gap-1">

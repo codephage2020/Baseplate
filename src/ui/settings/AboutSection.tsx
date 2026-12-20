@@ -31,6 +31,7 @@ export function AboutSection() {
 
   const exportBackup = async () => {
     setBusy(true)
+    setNote(null)
     try {
       const url = URL.createObjectURL(await window.newtab.exportBackup())
       const link = document.createElement('a')
@@ -47,6 +48,7 @@ export function AboutSection() {
   const runImport = async (file: File) => {
     setPending(null)
     setBusy(true)
+    setNote(null)
     try {
       await window.newtab.importBackup(file)
       // Every part of the page reads the settings anew.
@@ -72,16 +74,16 @@ export function AboutSection() {
             <dd>{version ?? '—'}</dd>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <dt className="text-muted-foreground">对话保存在</dt>
-            <dd>各网站自己的页面上</dd>
+            <dt className="text-muted-foreground">对话记录</dt>
+            <dd>由各 AI 平台保存</dd>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <dt className="text-muted-foreground">网站上的账号</dt>
-            <dd>就是你的登录状态，Baseplate 不另外保存</dd>
+            <dt className="text-muted-foreground">登录状态</dt>
+            <dd>沿用各平台的登录状态</dd>
           </div>
         </dl>
       </Panel>
-      <Field label="备份" hint="设置和新标签页存成一个文件。背景图片不在里面。">
+      <Field label="备份" hint="备份包含平台和新标签页设置，背景图片需单独保存。">
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportBackup()}>
           导出
         </Button>
@@ -105,9 +107,6 @@ export function AboutSection() {
           {note.text}
         </p>
       )}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        问题和回答都在各网站自己的页面上；Baseplate 只把问题送过去。
-      </p>
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>

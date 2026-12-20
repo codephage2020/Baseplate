@@ -25,10 +25,10 @@ async function renderSettings(section = 'AI 平台', api: NewTabApi = fakeNewTab
 
 describe('Settings: a site', () => {
   it('opens its page, and asks for nothing else', async () => {
-    installFakeApi()
+    const { api } = installFakeApi()
     await renderSettings()
-    fireEvent.click(await screen.findByRole('button', { name: 'DeepSeek 的设置' }))
-    expect(screen.getByRole('button', { name: '打开网页' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: '打开 DeepSeek 网页' }))
+    expect(api.openInWeb).toHaveBeenCalledWith('deepseek', '')
     expect(screen.queryByRole('button', { name: 'API' })).toBeNull()
     expect(screen.queryByLabelText('DeepSeek API Key')).toBeNull()
     expect(screen.queryByRole('button', { name: '新增提供商' })).toBeNull()
@@ -57,6 +57,17 @@ describe('Settings: Esc in a form', () => {
 })
 
 describe('Settings: platform prefs', () => {
+  it('keeps the last platform enabled until another is turned on', async () => {
+    installFakeApi()
+    const api = fakeNewTab({})
+    await api.setPlatformPrefs({ disabled: SITE_PLATFORMS.map((p) => p.id).filter((id) => id !== 'kimi') })
+    await renderSettings('AI 平台', api)
+    const kimi = await screen.findByRole('switch', { name: '使用 Kimi' })
+    expect(kimi.hasAttribute('data-disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('switch', { name: '使用 Claude' }))
+    await waitFor(() => expect(kimi.hasAttribute('data-disabled')).toBe(false))
+  })
+
   it('shows a switch back as it was when it could not be saved', async () => {
     installFakeApi()
     const page = fakeNewTab({})
@@ -110,6 +121,22 @@ describe('Settings layout', () => {
     expect(nav.querySelector('[aria-current="page"]')!.textContent).toBe('快捷键')
   })
 
+  it('groups clock styling under focus mode and leaves the home visibility switches independent', async () => {
+    installFakeApi()
+    const page = await renderSettings('新标签页')
+    expect(screen.queryByRole('button', { name: /往上移|往下移/ })).toBeNull()
+    const summary = screen.getByText('专注模式时钟')
+    expect(summary.closest('details')?.open).toBe(false)
+    fireEvent.click(summary)
+    fireEvent.click(screen.getByRole('button', { name: '竖排' }))
+    await waitFor(async () => expect((await page.prefs()).clock.face).toBe('stacked'))
+    fireEvent.click(screen.getByText('显示时间和问候'))
+    await waitFor(() => expect(screen.queryByText('专注模式时钟')).toBeNull())
+    expect(screen.getByRole('switch', { name: '显示常用网址' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '常用网址' }))
+    expect(screen.queryByRole('group', { name: '每行几个' })).toBeNull()
+  })
+
   it('opens on the page\'s look, and the bookmarks row\'s own settings sit with the rows', async () => {
     installFakeApi()
     const api = await renderSettings('外观')
@@ -132,6 +159,23 @@ describe('Settings layout', () => {
 })
 
 describe('Settings: 外观', () => {
+  it('previews all six backgrounds, follows the theme and remembers the selected one', async () => {
+    installFakeApi()
+    const page = await renderSettings('外观', fakeNewTab({ theme: 'light', backdrop: 'wave' }, 'blob:my-picture'))
+    const group = within(screen.getByRole('group', { name: '背景' }))
+    const option = (name: string) => group.getByRole('button', { name })
+    const image = (name: string) => option(name).querySelector('img')?.getAttribute('src')
+    expect(group.getAllByRole('button')).toHaveLength(6)
+    expect(image('光韵')).toBe('/previews/wave-light.webp')
+    expect(image('图片')).toBe('blob:my-picture')
+    fireEvent.click(screen.getByRole('button', { name: '深色' }))
+    expect(image('山湖')).toBe('/alpine-night.webp')
+    expect(image('ASCII 动画')).toBe('/previews/ocean-dark.webp')
+    fireEvent.click(option('山湖'))
+    expect(group.getAllByRole('button', { pressed: true })).toEqual([option('山湖')])
+    await waitFor(async () => expect((await page.prefs()).backdrop).toBe('alpine'))
+  })
+
   it('has no choice of which marks are drawn, and none of the style either', async () => {
     installFakeApi()
     await renderSettings('外观')
@@ -171,7 +215,7 @@ describe('Settings: 外观', () => {
       .mockResolvedValueOnce({ ok: true, fetched: true })
     const use = async (link: string) => {
       fireEvent.change(await screen.findByLabelText('图片链接'), { target: { value: link } })
-      fireEvent.click(screen.getByRole('button', { name: '用它' }))
+      fireEvent.click(screen.getByRole('button', { name: '应用' }))
     }
     await use('https://example.com/page.html')
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('没换成：这个地址给的不是图片'))
@@ -186,7 +230,7 @@ describe('Settings: 搜索, the rows under the box', () => {
   it('lists every source, all on, and turns one off on its own', async () => {
     installFakeApi()
     const api = await renderSettings('搜索')
-    const row = (name: string) => within(screen.getByRole('group', { name: '输入框下面列出' })).getByRole('switch', { name })
+    const row = (name: string) => within(screen.getByRole('group', { name: '搜索建议来源' })).getByRole('switch', { name })
     for (const name of ['打开的标签页', '书签', '历史记录', '常用网站', '搜索引擎联想'])
       await waitFor(() => expect(row(name).getAttribute('aria-checked')).toBe('true'))
     fireEvent.click(row('搜索引擎联想'))

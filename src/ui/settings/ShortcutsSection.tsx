@@ -1,10 +1,8 @@
-import { Keyboard, Settings2 } from 'lucide-react'
+import { Keyboard } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { COMMAND_BAR_KEYS } from '../../shared/command-bar'
 import { isMac, withMod } from '../../shared/keys'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '../Kbd'
-import { Panel } from '../Panel'
 import { Section } from './Section'
 
 interface Shortcut {
@@ -41,38 +39,35 @@ export function ShortcutsSection() {
   }, [])
 
   const rows: Shortcut[] = [
-    { keys: withMod('T'), what: '新标签页：问 AI、打开网址或搜索' },
-    { keys: withMod('回车'), what: '用浏览器的默认搜索引擎搜索' },
-    { keys: withMod('1–8'), what: '打开输入框下面对应的那一行' },
-    { keys: '↓ ↑', what: '选输入框下面的一行，回车打开' },
+    { keys: withMod('T'), what: '打开新标签页' },
+    { keys: withMod('回车'), what: '用所选搜索引擎搜索网页' },
+    { keys: withMod('1–8'), what: '选择第 1–8 条建议' },
+    { keys: withMod(','), what: '打开或关闭设置' },
+    { keys: withMod('K'), what: '切换新标签页浮层' },
+    { keys: isMac() ? '⌥ ↓' : 'Alt+↓', what: '展开或收起网站抽屉' },
+    { keys: '↓ ↑', what: '选择搜索建议，回车打开' },
     {
-      keys: shortcutLabel(barKey, isMac() ? '⌘⇧K' : COMMAND_BAR_KEYS.other),
+      keys: shortcutLabel(barKey, '未绑定'),
       what: '在任何网页上打开命令栏',
     },
   ]
 
   return (
-    <Section title="快捷键" hint="在浏览器里；命令栏的那个可以改。">
+    <Section title="快捷键">
       <ul className="flex flex-col gap-1">
         {rows.map((row) => (
-          <li key={row.what} data-slot="panel" className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2 text-sm">
+          <li key={row.what} className="flex items-center justify-between gap-4 hairline-b py-2 text-sm">
             <span className="min-w-0">{row.what}</span>
             <Kbd>{row.keys}</Kbd>
           </li>
         ))}
       </ul>
-      <Panel>
-        <Button variant="outline" size="sm" onClick={() => window.newtab.openShortcutsPage?.()}>
+      {window.newtab.openShortcutsPage && (
+        <Button variant="outline" size="sm" className="self-start" onClick={() => window.newtab.openShortcutsPage?.()}>
           <Keyboard />
-          打开 chrome://extensions/shortcuts
+          更改命令栏快捷键
         </Button>
-      </Panel>
-      <Panel>
-        <Button variant="outline" size="sm" onClick={() => window.newtab.openOptionsPage?.()}>
-          <Settings2 />
-          在标签页里打开设置
-        </Button>
-      </Panel>
+      )}
     </Section>
   )
 }

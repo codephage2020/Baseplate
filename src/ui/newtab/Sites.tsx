@@ -22,9 +22,8 @@ const UNDO_MS = 6_000
  * The rows under the box: 常用网址 (the ones the user added first, in the
  * order they put them, dragged; then the built-in list) and 历史网址 (the
  * browser's newest pages, one tile a site). A tile taken off the row can
- * be put back from the row itself, for a few seconds. Which rows show, and in
- * what order, is Settings → 新标签页; how many show, in how many columns and
- * how large is there too.
+ * be put back from the row itself, for a few seconds. Settings → 新标签页 controls visibility;
+ * Settings → 常用网址 controls the tile grid.
  */
 export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabStore; onImage: boolean }) {
   const hidden = useStore(store, (s) => s.prefs.hiddenSites)
@@ -36,9 +35,11 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
   const [adding, setAdding] = useState(false)
   // The tiles just taken off, in turn, and where each stood among the user's own, for the row's own undo.
   const [undone, setUndone] = useState<{ site: Site; custom: boolean; at: number }[]>([])
+  const historyOn = rows.some((row) => row.id === 'history' && row.on)
   useEffect(() => {
+    if (!historyOn) return
     void api.recentHistory().then(setRecent, () => setRecent([]))
-  }, [api])
+  }, [api, historyOn])
   useEffect(() => {
     if (!undone.length) return
     const timer = setTimeout(() => setUndone([]), UNDO_MS)
@@ -72,7 +73,6 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
 
   const size = SITE_SIZES.find((option) => option.id === row.size) ?? SITE_SIZES[1]
   const on = (id: string) => rows.find((r) => r.id === id)?.on ?? false
-  const historyOn = on('history')
 
   return (
     <div className="sites-dock @container mx-auto mt-7 flex w-full max-w-[880px] flex-col items-center gap-2">
@@ -81,7 +81,6 @@ export function Sites({ api, store, onImage }: { api: NewTabApi; store: NewTabSt
           aria="常用网站"
           sites={all.slice(0, row.count)}
           size={size}
-          columns={row.columns}
           radius={row.radius}
           showNames={row.showNames}
           api={api}
@@ -145,7 +144,6 @@ function Tiles(props: {
   aria: string
   sites: Site[]
   size: (typeof SITE_SIZES)[number]
-  columns: number
   radius: SiteRow['radius']
   showNames: boolean
   api: NewTabApi
@@ -156,7 +154,7 @@ function Tiles(props: {
   mineOf(site: Site): boolean
   adding?: React.ReactNode
 }) {
-  const { aria, sites, size, columns, radius, showNames, api, onImage, onReorder, onRemove, mineOf, adding } = props
+  const { aria, sites, size, radius, showNames, api, onImage, onReorder, onRemove, mineOf, adding } = props
   // dnd-kit stops the click that ends a drag it took, but only with
   // stopPropagation — and it stops it at the document, before React or the
   // tile's own capture handler ever see it, while the link's default (opening
@@ -207,8 +205,6 @@ function Tiles(props: {
         <nav
           aria-label={aria}
           className="site-grid grid w-full justify-center gap-x-2 gap-y-1"
-          data-columns={columns}
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${Math.max(76, size.tile + 52)}px))` }}
         >
           {sites.map((site, index) => (
             <SortableTile

@@ -6,10 +6,10 @@
 export type PictureSource = 'bing' | 'link' | 'upload' | 'library'
 
 export const PICTURE_SOURCES: { id: PictureSource; label: string; hint: string }[] = [
-  { id: 'bing', label: '必应每日', hint: '必应每天的图，按天缓存在本机' },
-  { id: 'link', label: '链接', hint: '一个图片地址，取来存在本机' },
-  { id: 'upload', label: '上传', hint: '自己的图片，只有这张' },
-  { id: 'library', label: '图库', hint: '留下来的图，像必应每日或链接里的' },
+  { id: 'bing', label: '必应每日', hint: '每天自动更新，图片缓存在本机。' },
+  { id: 'link', label: '链接', hint: '粘贴 HTTPS 图片直链，图片保存在本机。' },
+  { id: 'upload', label: '上传', hint: '从本机选择一张图片。' },
+  { id: 'library', label: '图库', hint: '选择一张之前保存的图片。' },
 ]
 
 export interface PictureChoice {

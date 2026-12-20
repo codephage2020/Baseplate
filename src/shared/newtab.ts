@@ -401,7 +401,7 @@ export interface NewTabApi {
    */
   refreshPicture(): Promise<{ ok: boolean; fetched?: boolean; error?: string }>
   /** The kept pictures, newest first. */
-  pictureLibrary(): Promise<{ id: string; at: number; title: string }[]>
+  pictureLibrary(): Promise<{ id: string; at: number; title: string; blob?: Blob }[]>
   /** Keeps the picture shown as one of the library's; returns its id. */
   keepPicture(title: string): Promise<string>
   /** Shows one of the library's pictures. */

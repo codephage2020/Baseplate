@@ -332,7 +332,7 @@ export function createNewTabApi(): NewTabApi {
       // Choosing or removing the picture chooses the backdrop with it.
       const { newtab } = await browser.storage.local.get('newtab')
       const prefs = (newtab ?? {}) as Partial<NewTabPrefs>
-      const backdrop = file ? 'picture' : prefs.backdrop === 'picture' ? 'ocean' : undefined
+      const backdrop = file ? 'picture' : prefs.backdrop === 'picture' ? DEFAULT_PREFS.backdrop : undefined
       if (backdrop) await browser.storage.local.set({ newtab: { ...prefs, backdrop } })
     },
 
@@ -384,7 +384,7 @@ export function createNewTabApi(): NewTabApi {
       return rows.flatMap((row) => {
         const [id, at, ...rest] = row.id.split(':')
         if (id !== 'library' || !at) return []
-        return [{ id: row.id, at: Number(at), title: rest.join(':') || '留下的图' }]
+        return [{ id: row.id, at: Number(at), title: rest.join(':') || '背景图片', blob: row.blob }]
       }).sort((a, b) => b.at - a.at)
     },
 

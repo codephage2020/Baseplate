@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ShellState } from '../shared/ipc'
 import { SettingsContent } from './SettingsView'
-import { ThemeSync } from './newtab/ThemeSync'
+import { useStore } from 'zustand'
+import { applyTheme } from '../shared/appearance'
 import { NewTabContext } from './newtab/context'
 import { createNewTabStore } from './newtab/store'
 
@@ -14,24 +15,21 @@ import { createNewTabStore } from './newtab/store'
 export function Options() {
   const [newtab] = useState(() => ({ api: window.newtab, store: createNewTabStore(window.newtab) }))
   const [state, setState] = useState<ShellState | null>(null)
-  const loaded = useNewTabStoreLoaded(newtab.store)
+  const loaded = useStore(newtab.store, (s) => s.loaded)
+  const theme = useStore(newtab.store, (s) => s.prefs.theme)
+  useEffect(() => {
+    if (loaded) applyTheme(theme)
+  }, [loaded, theme])
 
   useEffect(() => void newtab.store.getState().load(), [newtab])
   useEffect(() => {
     void window.baseplate.getState().then(setState, () => {})
   }, [])
 
-  if (!loaded || !state) {
-    return (
-      <div className="h-full bg-background">
-        <ThemeSync api={newtab.api} />
-      </div>
-    )
-  }
+  if (!loaded || !state) return <div className="h-full bg-background" />
   return (
     <NewTabContext.Provider value={newtab}>
       <div className="flex h-full flex-col bg-background">
-        <ThemeSync api={newtab.api} />
         <header className="page-gutter hairline-b py-3">
           <h1 className="text-sm font-semibold">设置</h1>
         </header>
@@ -39,11 +37,4 @@ export function Options() {
       </div>
     </NewTabContext.Provider>
   )
-}
-
-/** Whether the new tab's prefs are in: Settings needs them to draw its controls. */
-function useNewTabStoreLoaded(store: ReturnType<typeof createNewTabStore>): boolean {
-  const [loaded, setLoaded] = useState(() => store.getState().loaded)
-  useEffect(() => store.subscribe((s) => setLoaded(s.loaded)), [store])
-  return loaded
 }

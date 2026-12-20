@@ -32,7 +32,7 @@ export function AddSite({ added, onAdd, compact = false }: { added: Site[]; onAd
 
   return (
     <form
-      className="flex flex-col gap-1.5"
+      className="@container flex flex-col gap-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         add()
@@ -47,7 +47,7 @@ export function AddSite({ added, onAdd, compact = false }: { added: Site[]; onAd
           }}
           placeholder="网址，如 github.com"
           aria-label="网址"
-          className={compact ? 'h-8 flex-1 text-xs' : 'h-8 flex-1'}
+          className={compact ? 'h-8 basis-full text-xs @[360px]:flex-1' : 'h-8 flex-1'}
           autoComplete="off"
           spellCheck={false}
         />
@@ -56,7 +56,7 @@ export function AddSite({ added, onAdd, compact = false }: { added: Site[]; onAd
           onChange={(e) => setName(e.target.value)}
           placeholder="名字（可不填）"
           aria-label="名字"
-          className="h-8 w-32 text-xs"
+          className={compact ? 'h-8 flex-1 text-xs @[360px]:w-32 @[360px]:flex-none' : 'h-8 w-32 text-xs'}
           autoComplete="off"
         />
         <Button type="submit" variant="outline" size="sm" disabled={!address.trim()} className="border-glass-border bg-glass">

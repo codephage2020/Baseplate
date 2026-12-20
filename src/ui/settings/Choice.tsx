@@ -41,7 +41,8 @@ export function Choice<T extends string>({
             aria-label={option.title ?? option.label}
             title={option.title ?? option.label}
             className={cn(
-              'relative whitespace-nowrap rounded-md px-2.5 py-1 text-xs transition-colors duration-250 ease-out',
+              'relative min-w-7 whitespace-nowrap rounded-md px-2.5 py-1 text-xs transition-colors duration-250 ease-out',
+              options.length >= 5 && '@max-[340px]:px-1',
               chosen ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
             onClick={() => !chosen && onValueChange(option.id)}

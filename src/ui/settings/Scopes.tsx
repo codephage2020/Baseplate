@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import type { NewTabStore } from '../newtab/store'
 import { Kbd } from '../Kbd'
 import { Panel } from '../Panel'
-import { Field } from './Section'
 
 /**
  * The prefixes the box pins: the sites as made (a fixed list, shown so the
@@ -39,9 +38,19 @@ export function Scopes({ store }: { store: NewTabStore }) {
   return (
     <Panel
       title="搜索前缀"
-      note={custom.length > 0 ? `自己加了 ${custom.length} 个` : `${BUILTIN_SOURCES.length} 个现成的`}
-      hint="输入前缀和空格，按 Tab 锁定，回车就在那个网站里搜。tabs、bm、hist 只在标签页、书签、历史记录里找。"
+      note={custom.length > 0 ? `自定义 ${custom.length} 个` : undefined}
+      hint="输入前缀和空格，按 Tab 锁定搜索范围。"
     >
+      <details className="mb-3 text-xs">
+        <summary className="cursor-pointer text-muted-foreground">查看 {BUILTIN_SOURCES.length} 个内置前缀</summary>
+        <ul className="mt-2 grid grid-cols-2 gap-2">
+          {BUILTIN_SOURCES.map(({ key, name }) => (
+            <li key={key} className="flex min-w-0 items-center gap-1.5">
+              <Kbd>{key}</Kbd><span className="truncate" title={name}>{name}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
       {custom.length > 0 && (
         <ul className="mb-2 flex flex-col gap-1">
           {custom.map((source) => (
@@ -77,21 +86,22 @@ export function Scopes({ store }: { store: NewTabStore }) {
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <Input
+              autoFocus
               value={key}
               onChange={(e) => {
                 setKey(e.target.value)
                 setProblem('')
               }}
-              placeholder="前缀，如 gh"
+              placeholder="前缀，如 doc"
               aria-label="前缀"
-              className="h-8 w-24 font-mono text-xs"
+              className="h-8 w-28 font-mono text-xs"
               autoComplete="off"
               spellCheck={false}
             />
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="名字，如 GitHub"
+              placeholder="名字，如文档"
               aria-label="名字"
               className="h-8 w-32 text-xs"
               autoComplete="off"
