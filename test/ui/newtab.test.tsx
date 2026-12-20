@@ -843,14 +843,15 @@ describe('asking the platforms', () => {
   })
 })
 
-describe('settings center', () => {
-  it('opens above the existing stage and closes with its button', async () => {
+describe('settings drawer', () => {
+  it('opens on the right of the existing stage and closes with its button', async () => {
     installFakeApi()
     window.newtab = fakeNewTab().api
     document.documentElement.dataset.page = 'newtab'
     render(<App />)
     await openSettings()
     const panel = await screen.findByRole('dialog', { name: '设置' })
+    expect(panel.getAttribute('data-side')).toBe('right')
     expect(within(panel).getByRole('navigation', { name: '设置分类' })).toBeTruthy()
     expect(document.querySelector('textarea')).toBeTruthy()
     await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '关闭设置' })))

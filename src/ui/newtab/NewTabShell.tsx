@@ -6,7 +6,7 @@ import { StageClock, StageMasthead, type StageAtmosphere } from './StageClock'
 import { AsciiWaveCanvas } from './AsciiWaveCanvas'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Boundary, Crashed } from '../Boundary'
 import { Kbd } from '../Kbd'
 import type { ShellStore } from '../store'
@@ -24,7 +24,6 @@ import { BlobBackdrop } from './BlobBackdrop'
 import { useNewTab } from './context'
 import { Bookmarks } from './Bookmarks'
 import { Sites } from './Sites'
-import { Dialog } from '@base-ui/react/dialog'
 import { Home } from '../Home'
 
 /** What "/help" says: the box's own verbs and the prefixes it pins. */
@@ -288,18 +287,19 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
         </header>
       )}
 
-      <Dialog.Root open={settings} onOpenChange={setSettings}>
-        <Dialog.Portal container={content?.parentElement}>
-          <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/55 backdrop-blur-md"/>
-          <Dialog.Popup className="settings-center" aria-label="设置">
-            <Dialog.Title className="sr-only">设置</Dialog.Title>
-            <Dialog.Close className="absolute top-4 right-4 z-10 rounded-md p-1 hover:bg-muted" aria-label="关闭设置"><X size={16}/></Dialog.Close>
-            <Boundary name="settings" fallback={(error) => <Crashed error={error} className="flex-1" />}>
-              <SettingsContent platforms={state.platforms} favicons={state.favicons} />
-            </Boundary>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <Sheet open={settings} onOpenChange={setSettings}>
+        <SheetContent side="right" showCloseButton={false} className="settings-sheet gap-0 overflow-hidden">
+          <SheetHeader className="page-gutter flex-row items-center justify-between py-3">
+            <SheetTitle>设置</SheetTitle>
+            <SheetClose className="grid size-8 place-items-center rounded-sm hover:bg-muted" aria-label="关闭设置">
+              <X size={16} />
+            </SheetClose>
+          </SheetHeader>
+          <Boundary name="settings" fallback={(error) => <Crashed error={error} className="flex-1" />}>
+            <SettingsContent platforms={state.platforms} favicons={state.favicons} />
+          </Boundary>
+        </SheetContent>
+      </Sheet>
 
       {/* "/help": what the box can do besides ask, on the page itself. */}
       <Sheet open={help} onOpenChange={setHelp}>
