@@ -957,10 +957,10 @@ body {
     grid-column: 2;
   }
 }
-.new-tab:has(textarea:focus:not(:placeholder-shown), .drawer-layer) > canvas {
+.new-tab[data-settings-open='false']:has(textarea:focus:not(:placeholder-shown), .drawer-layer) > canvas {
   opacity: 0.42 !important;
 }
-.new-tab:has(.drawer-layer) main {
+.new-tab[data-settings-open='false']:has(.drawer-layer) main {
   opacity: 0.24;
   transform: scale(0.975);
   pointer-events: none;
@@ -1290,10 +1290,26 @@ body {
   -webkit-backdrop-filter: blur(12px);
 }
 
+/* The workspace follows the homepage width, leaving the header and settings interactive. */
+.drawer-layer {
+  right: auto;
+  width: 100cqw;
+  z-index: 9;
+  container-type: inline-size;
+}
+.new-tab[data-settings-open='true'] .drawer-layer {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.new-tab[data-settings-open='true'] .drawer-layer > section {
+  background: linear-gradient(var(--surface), var(--surface)), var(--background);
+}
+
 .drawer-layer section {
   width: min(940px, 100%);
   padding: 20px 26px 28px;
-  max-height: 80vh;
+  max-height: min(80vh, 100vh - 68px);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 26px 26px 0 0;
@@ -1347,6 +1363,18 @@ body {
   color: var(--ink-soft);
   cursor: pointer;
   transition: background-color 180ms ease-out, color 180ms ease-out;
+}
+@container (max-width: 460px) {
+  .drawer-layer .drawer-tab {
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+  .drawer-layer .drawer-tab svg {
+    display: none;
+  }
+  .drawer-layer .drawer-close {
+    flex: none;
+  }
 }
 .drawer-layer .drawer-close:hover {
   background: var(--surface-elevated);
@@ -1593,6 +1621,9 @@ body {
   }
   .new-tab {
     padding-right: calc(var(--settings-progress) * var(--settings-width));
+  }
+  [data-slot='sheet-overlay']:has(~ .settings-sheet) {
+    display: none;
   }
 }
 .new-tab[data-settings-open='true'] {

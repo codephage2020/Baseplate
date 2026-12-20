@@ -888,6 +888,39 @@ describe('asking the platforms', () => {
 })
 
 describe('settings drawer', () => {
+  it('previews site changes in the workspace and keeps scrolling and Escape local to each pane', async () => {
+    fakeNewTab()
+    render(<App />)
+    await openSettings()
+    const panel = await screen.findByRole('dialog', { name: '设置' })
+    fireEvent.wheel(panel, { deltaY: 60 })
+    expect(screen.queryByRole('dialog', { name: '工作抽屉' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开抽屉' }))
+    const drawer = await screen.findByRole('dialog', { name: '工作抽屉' })
+    fireEvent.wheel(panel, { deltaY: -60 })
+    fireEvent.click(within(panel).getByRole('button', { name: '常用网址' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '大' }))
+    expect(within(drawer).getByRole('link', { name: 'GitHub' }).querySelector('img')?.width).toBe(30)
+    fireEvent.keyDown(drawer, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '工作抽屉' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: '设置' })).toBe(panel)
+  })
+
+  it('preserves the active workspace tab when opening and closing settings from the keyboard', async () => {
+    fakeNewTab()
+    render(<App />)
+    await screen.findByRole('textbox')
+    fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true })
+    const drawer = await screen.findByRole('dialog', { name: '工作抽屉' })
+    fireEvent.click(within(drawer).getByRole('button', { name: '快捷工具' }))
+    fireEvent.keyDown(window, { key: ',', metaKey: true })
+    const panel = await screen.findByRole('dialog', { name: '设置' })
+    expect(screen.getByRole('dialog', { name: '工作抽屉' })).toBe(drawer)
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull())
+    expect(screen.getByRole('button', { name: '快捷工具', pressed: true })).toBeTruthy()
+  })
+
   it('keeps the wave at full brightness while previewing settings', async () => {
     fakeNewTab({ backdrop: 'wave' })
     render(<App />)

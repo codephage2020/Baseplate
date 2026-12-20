@@ -71,6 +71,18 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
   const places = (text: string) => api.places(text, { bookmarks: wantBookmarks, history: wantHistory })
   const wantLearn = prefs.box.learn
   const [settings, setSettings] = useState(false)
+  const [compactSettings, setCompactSettings] = useState(() => window.matchMedia('(width < 640px)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(width < 640px)')
+    const change = () => {
+      setCompactSettings(query.matches)
+      if (query.matches && !document.activeElement?.closest('.settings-sheet')) {
+        document.querySelector<HTMLElement>('.settings-sheet [data-slot="sheet-close"]')?.focus()
+      }
+    }
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  }, [])
   const [zen, setZen] = useState(false)
   const [round, setRound] = useState<AnswerStart & { roundId: string }>()
   const [overlay, setOverlay] = useState(false)
@@ -284,15 +296,38 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
             >
               {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
             </button>
-            <button type="button" className="header-btn" title="设置" aria-label="设置" onClick={() => setSettings(true)}>
+            <button
+              type="button"
+              className="header-btn"
+              title="设置"
+              aria-label="设置"
+              aria-expanded={settings}
+              data-settings-trigger=""
+              onClick={() => setSettings((v) => !v)}
+            >
               <Settings />
             </button>
           </div>
         </header>
       )}
 
-      <Sheet open={settings} onOpenChange={setSettings}>
-        <SheetContent side="right" showCloseButton={false} className="settings-sheet gap-0 overflow-hidden">
+      <Sheet
+        open={settings}
+        modal={compactSettings}
+        onOpenChange={(open, details) => {
+          // The drawer and settings share the page. Keep ordinary outside-click dismissal.
+          if (!compactSettings && details.reason === 'focus-out') return details.cancel()
+          if (
+            details.reason === 'outside-press' &&
+            details.event.target instanceof Element &&
+            details.event.target.closest('.drawer-trigger, .drawer-layer, [data-settings-trigger]')
+          ) {
+            return details.cancel()
+          }
+          setSettings(open)
+        }}
+      >
+        <SheetContent side="right" aria-modal={compactSettings} showCloseButton={false} className="settings-sheet gap-0 overflow-hidden">
           <SettingsResizeHandle width={prefs.sidebarWidth} onWidth={(sidebarWidth) => void store.getState().update({ sidebarWidth })} />
           <SheetHeader className="page-gutter flex-row items-center justify-between py-3">
             <SheetTitle>设置</SheetTitle>

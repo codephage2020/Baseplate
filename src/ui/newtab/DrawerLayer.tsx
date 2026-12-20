@@ -4,6 +4,13 @@ import { Check, ChevronUp, Copy, X, LayoutGrid, Bookmark, Braces } from 'lucide-
 import { motion, useReducedMotion } from 'motion/react'
 import { Kbd } from '../Kbd'
 
+// Desktop settings are a companion pane. Other dialogs own the keyboard and wheel.
+function drawerBlocked() {
+  return document.querySelector(
+    '[role="alertdialog"], [role="dialog"]:not(.drawer-layer, .settings-sheet), .settings-sheet[aria-modal="true"]',
+  )
+}
+
 export function DrawerLayer({
   children,
   sites,
@@ -40,28 +47,33 @@ export function DrawerLayer({
     document.querySelector<HTMLElement>('.drawer-layer [aria-pressed=true]')?.focus({ preventScroll: true })
     return () => {
       if (stage) stage.inert = false
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+      if (document.activeElement?.closest('.settings-sheet')) return
+      const target = previous instanceof HTMLElement && previous.isConnected && previous !== document.body
+        ? previous : document.querySelector<HTMLElement>('.drawer-trigger')
+      target?.focus({ preventScroll: true })
     }
   }, [open])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.isComposing || document.querySelector('[role=dialog]:not(.drawer-layer)')) return
-      if (open && (e.ctrlKey || e.metaKey) && [',', 'k'].includes(e.key.toLowerCase())) setOpen(false)
+      if (e.isComposing || e.defaultPrevented || drawerBlocked()) return
+      if (open && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') setOpen(false)
       if (e.altKey && e.key === 'ArrowDown') {
         e.preventDefault()
         setOpen((v) => !v)
       } else if (e.key === 'Escape' && open) {
+        if (e.target instanceof Element && e.target.closest('.settings-sheet')) return
         e.stopPropagation()
         setOpen(false)
       }
     }
     const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || (e.target instanceof Element && e.target.closest('.settings-sheet')) || drawerBlocked()) return
       if (open && e.deltaY < -45 && !(e.target instanceof Element && e.target.closest('textarea,section')?.scrollTop)) setOpen(false)
       if (
         e.deltaY > 45 &&
-        !e.ctrlKey &&
-        !document.querySelector('[role=dialog], [role=listbox]') &&
+        !open &&
+        !document.querySelector('[role=listbox]') &&
         !(e.target instanceof Element && e.target.closest('textarea,aside,[role=menu]'))
       ) {
         setOpen(true)
@@ -80,7 +92,6 @@ export function DrawerLayer({
       <div
         className="drawer-layer"
         role="dialog"
-        aria-modal="true"
         aria-label="工作抽屉"
         onClick={(e) => {
           if (e.target === e.currentTarget) setOpen(false)
@@ -115,7 +126,7 @@ export function DrawerLayer({
             bookmarks || <p className="py-8 text-center text-sm text-muted-foreground">请在设置中开启书签。</p>
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 @[640px]:grid-cols-2">
                 <div className="drawer-tool-card">
                   <label>
                     <span>JSON 格式化</span>

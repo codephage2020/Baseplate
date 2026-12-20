@@ -114,7 +114,9 @@ that folder unpacked in Chrome.
   `/settings`. The page makes room for a live preview. Drag the left edge
   or focus it and use the arrow keys to resize the sheet. The width stays
   local (`sidebarWidth`, 360px by default, 280–560px up to half the viewport).
-  Double-click the edge to reset it. Below 640px the sheet fills the screen.
+  Double-click the edge to reset it. The workspace drawer fits beside the
+  sheet and resizes with it. Escape closes the pane with keyboard focus.
+  Below 640px the sheet fills the screen.
 - **The box** ([`Home.tsx`](../src/ui/Home.tsx) with `web`): Enter asks the
   chosen AI; text that is an address (`urlOf` in
   [`shared/newtab.ts`](../src/shared/newtab.ts): a scheme, or one word
