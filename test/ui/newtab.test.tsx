@@ -72,9 +72,17 @@ describe('the new tab layout', () => {
     // the settings column, and the page behind changes as it is picked.
     await openSettings()
     fireEvent.click(await screen.findByRole('button', { name: '新标签页' }))
-    fireEvent.click(await screen.findByRole('button', { name: '分栏' }))
-    await waitFor(() => expect(document.querySelector('main')?.dataset.layout).toBe('split'))
-    expect(prefs.current.layout).toBe('split')
+    const picker = await screen.findByRole('group', { name: '版面' })
+    const buttons = within(picker).getAllByRole('button')
+    expect(buttons.map((button) => button.textContent)).toEqual(['居中', '靠左', '分栏'])
+    expect(buttons.every((button) => button.querySelector('svg[viewBox] g'))).toBe(true)
+    expect(within(picker).getByRole('button', { pressed: true })).toBe(buttons[0])
+    for (const [index, layout] of ['center', 'start', 'split'].entries()) {
+      fireEvent.click(buttons[index])
+      await waitFor(() => expect(document.querySelector('main')?.dataset.layout).toBe(layout))
+      expect(within(picker).getByRole('button', { pressed: true })).toBe(buttons[index])
+      expect(prefs.current.layout).toBe(layout)
+    }
   })
 
   it('says the worker is not answering instead of staying blank', async () => {

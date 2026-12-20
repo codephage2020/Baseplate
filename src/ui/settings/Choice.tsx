@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react'
-import type { LucideIcon } from 'lucide-react'
+import { Check, type LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 /** One option of a Choice: a word, an icon that says it alone, or a swatch of
@@ -66,6 +67,50 @@ export function Choice<T extends string>({
               )}
               {option.label}
             </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Shared thumbnail and selection treatment for backgrounds and layouts. */
+export function ThumbnailChoice<T extends string>({
+  label, value, options, onValueChange,
+}: {
+  label: string
+  value: T
+  options: readonly { id: T; name: string; preview: ReactNode; className?: string }[]
+  onValueChange(value: T): void
+}) {
+  return (
+    <div role="group" aria-label={label} className="grid w-full grid-cols-3 gap-x-3 gap-y-3.5 py-1">
+      {options.map(({ id, name, preview, className }) => {
+        const active = id === value
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={active}
+            className={cn('group min-w-0 rounded-lg text-xs', active ? 'font-semibold text-(--brand-text)' : 'text-muted-foreground hover:text-foreground')}
+            onClick={() => !active && onValueChange(id)}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'relative mb-2 grid aspect-5/3 place-items-center overflow-hidden rounded-lg border',
+                active ? 'ring-2 ring-(--brand) ring-offset-2 ring-offset-background' : 'group-hover:border-foreground',
+                className,
+              )}
+            >
+              {preview}
+              {active && (
+                <span className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-(--brand-text) text-background @max-[340px]:size-4">
+                  <Check className="size-3.5 @max-[340px]:size-3" strokeWidth={3} />
+                </span>
+              )}
+            </span>
+            {name}
           </button>
         )
       })}

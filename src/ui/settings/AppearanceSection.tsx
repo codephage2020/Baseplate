@@ -1,4 +1,4 @@
-import { Check, ImageUp, Library, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
+import { ImageUp, Library, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from 'zustand'
@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import type { NewTabStore } from '../newtab/store'
 import { useResolvedTheme } from '../newtab/useTheme'
 import { Confirm } from '../Confirm'
-import { Choice } from './Choice'
+import { Choice, ThumbnailChoice } from './Choice'
 import { Field, Section } from './Section'
 
 /** A picture bigger than this is refused: it would slow every new tab. */
@@ -57,45 +57,23 @@ function BackgroundPicker({ store }: { store: NewTabStore }) {
     }
   }
   return (
-    <div role="group" aria-label="背景" className="grid w-full grid-cols-3 gap-x-3 gap-y-3.5 py-1">
-      {BACKDROPS.map(([id, name]) => {
-        const active = id === prefs.backdrop
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={active}
-            className={cn('group min-w-0 rounded-lg text-xs', active ? 'font-semibold text-(--brand-text)' : 'text-muted-foreground hover:text-foreground')}
-            onClick={() => {
-              if (active) return
-              void update({ backdrop: id }).then(() => {
-                const { picture } = prefs
-                if (id === 'picture' && (picture.source === 'bing' || (picture.source === 'link' && picture.link))) {
-                  void store.getState().refreshPicture()
-                }
-              })
-            }}
-          >
-            <span
-              aria-hidden
-              data-theme-mode={theme}
-              className={cn('backdrop-preview relative mb-2 grid aspect-5/3 place-items-center overflow-hidden rounded-lg border',
-                active ? 'ring-2 ring-(--brand) ring-offset-2 ring-offset-background' : 'group-hover:border-foreground',
-                id === 'picture' && !background && 'border-dashed border-muted-foreground',
-              )}
-            >
-              {preview(id)}
-              {active && (
-                <span className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-(--brand-text) text-background">
-                  <Check className="size-3.5" strokeWidth={3} />
-                </span>
-              )}
-            </span>
-            {name}
-          </button>
-        )
-      })}
-    </div>
+    <ThumbnailChoice
+      label="背景"
+      value={prefs.backdrop}
+      options={BACKDROPS.map(([id, name]) => ({
+        id, name,
+        className: id === 'picture' && !background ? 'border-dashed border-muted-foreground' : undefined,
+        preview: <span className="backdrop-preview absolute inset-0 grid place-items-center" data-theme-mode={theme}>{preview(id)}</span>,
+      }))}
+      onValueChange={(backdrop) => {
+        void update({ backdrop }).then(() => {
+          const { picture } = prefs
+          if (backdrop === 'picture' && (picture.source === 'bing' || (picture.source === 'link' && picture.link))) {
+            void store.getState().refreshPicture()
+          }
+        })
+      }}
+    />
   )
 }
 

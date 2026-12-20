@@ -1,23 +1,47 @@
-import { AlignHorizontalJustifyCenter, Columns2, PanelLeft } from 'lucide-react'
 import { useStore } from 'zustand'
 import { CLOCK_FACES, CLOCK_FONTS, CLOCK_FORMATS, CLOCK_SIZES, CLOCK_WEIGHTS } from '../../shared/clock'
-import { LAYOUTS, NEW_TAB_ROWS } from '../../shared/newtab'
+import { LAYOUTS, NEW_TAB_ROWS, type LayoutId } from '../../shared/newtab'
 import type { NewTabStore } from '../newtab/store'
-import { Choice } from './Choice'
+import { Choice, ThumbnailChoice } from './Choice'
 import { Field, Section, SwitchRow } from './Section'
 
-const LAYOUT_ICONS = { center: AlignHorizontalJustifyCenter, start: PanelLeft, split: Columns2 }
+/** Show the wide layout even when the open settings pane narrows the home page. */
+function LayoutPreview({ layout }: { layout: LayoutId }) {
+  const split = layout === 'split'
+  const searchX = split ? 51 : layout === 'start' ? 10 : 30
+  return (
+    <svg viewBox="0 0 150 90" className="size-full bg-muted text-foreground" fill="currentColor">
+      <rect x="10" y="9" width="6" height="6" rx="2" opacity=".7" />
+      <rect x="19" y="11" width="13" height="2" rx="1" opacity=".35" />
+      <rect x="65" y="9" width="20" height="5" rx="2.5" opacity=".18" />
+      <g transform={split ? 'translate(10 38)' : `translate(${searchX} 25)`}>
+        <rect width="15" height="2.5" rx="1.25" opacity=".35" />
+        <rect y="5" width="27" height="5" rx="2" opacity=".78" />
+      </g>
+      <g transform={`translate(${searchX} 39)`}>
+        <rect width="90" height="11" rx="5.5" fill="var(--card)" stroke="currentColor" strokeOpacity=".4" />
+        <circle cx="6" cy="5.5" r="2.5" fill="var(--brand)" />
+        <rect x="12" y="4.5" width="24" height="2" rx="1" opacity=".22" />
+        <circle cx="84" cy="5.5" r="2.5" opacity=".45" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <rect key={i} x={i * 15.5} y="16" width="12.5" height="8" rx="2.5" opacity=".32" />
+        ))}
+      </g>
+      <rect x="64" y="80" width="22" height="3" rx="1.5" opacity=".18" />
+    </svg>
+  )
+}
 
 export function NewTabSection({ store }: { store: NewTabStore }) {
   const { prefs, update } = useStore(store)
   const { clock } = prefs
   return (
     <Section title="新标签页">
-      <Field label="版面" hint={prefs.layout === 'split' ? '宽屏下左侧显示问候，右侧显示搜索框和网站。' : undefined}>
-        <Choice
+      <Field label="版面" hint={LAYOUTS.find(({ id }) => id === prefs.layout)?.hint}>
+        <ThumbnailChoice
           label="版面"
           value={prefs.layout}
-          options={LAYOUTS.map(({ id, name }) => ({ id, icon: LAYOUT_ICONS[id], label: name }))}
+          options={LAYOUTS.map((layout) => ({ ...layout, preview: <LayoutPreview layout={layout.id} /> }))}
           onValueChange={(layout) => void update({ layout })}
         />
       </Field>

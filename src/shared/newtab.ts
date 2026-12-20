@@ -255,9 +255,9 @@ export function readOceanPrefs(value: unknown): OceanPrefs {
 export type LayoutId = 'center' | 'start' | 'split'
 
 export const LAYOUTS: { id: LayoutId; name: string; hint: string }[] = [
-  { id: 'center', name: '居中', hint: '时间和输入框在正中，常用网站在下面' },
-  { id: 'start', name: '靠左', hint: '都靠左排，留出右边的空间' },
-  { id: 'split', name: '分栏', hint: '时间在左，输入框和网站在右' },
+  { id: 'center', name: '居中', hint: '问候、搜索框和常用网站整体居中' },
+  { id: 'start', name: '靠左', hint: '内容靠左排列，右侧留白' },
+  { id: 'split', name: '分栏', hint: '宽屏下左侧显示问候，右侧显示搜索框和网站' },
 ]
 
 export function isLayoutId(value: unknown): value is LayoutId {
