@@ -485,6 +485,7 @@ body {
  * ============================================================================ */
 
 .new-tab {
+  container: homepage / inline-size;
   --ink: #191613;
   --ink-soft: #635B52;
   --paper: #F4F0E8;
@@ -504,7 +505,7 @@ body {
     inset 0 1px 0 rgb(255 255 255 / 0.98);
   color: var(--ink);
   background-color: var(--paper);
-  transition: background-color 420ms ease-out, color 420ms ease-out;
+  transition: --settings-progress 250ms var(--ease-out), background-color 420ms ease-out, color 420ms ease-out;
 }
 
 .new-tab[data-theme-mode='dark'] {
@@ -533,6 +534,7 @@ body {
   pointer-events: none;
   position: fixed;
   inset: 16px;
+  width: calc(100cqw - 32px);
   z-index: 2;
 }
 .frame-mark {
@@ -605,7 +607,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 24px clamp(24px, 3.6vw, 44px) 10px;
+  padding: 24px clamp(24px, 3.6cqw, 44px) 10px;
   color: var(--sky-ink, var(--ink));
 }
 
@@ -842,7 +844,7 @@ body {
   /* The header takes 68px and half the search row takes another 32px. */
   grid-template-rows: minmax(min-content, max(0px, 44vh - 100px)) auto auto;
   place-content: start center;
-  padding: 0 clamp(16px, 4vw, 48px) 80px;
+  padding: 0 clamp(16px, 4cqw, 48px) 80px;
   transition: opacity 240ms ease-out, transform 240ms ease-out;
 }
 .stage-heading {
@@ -861,7 +863,7 @@ body {
 }
 .new-tab main[data-layout='start'].omni-stage {
   justify-content: start;
-  padding-inline: clamp(16px, 7vw, 112px);
+  padding-inline: clamp(16px, 7cqw, 112px);
 }
 [data-layout='start'] .stage-heading {
   text-align: left;
@@ -900,7 +902,7 @@ body {
 }
 .masthead-greeting {
   font-family: var(--font-serif);
-  font-size: clamp(32px, 4vw, 44px);
+  font-size: clamp(32px, 4cqw, 44px);
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.025em;
@@ -924,12 +926,12 @@ body {
   transition: background-color 300ms ease-out;
 }
 
-@media (min-width: 900px) {
+@container homepage (min-width: 900px) {
   .new-tab main.omni-stage[data-layout='split']:has(.stage-heading:not(:empty)) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     max-width: 1248px;
     margin-inline: auto;
-    column-gap: min(5vw, 64px);
+    column-gap: min(5cqw, 64px);
   }
   [data-layout='split'] .stage-heading:not(:empty) {
     grid-column: 1;
@@ -1222,7 +1224,7 @@ body {
 .drawer-trigger {
   position: fixed;
   bottom: 18px;
-  left: 50%;
+  left: 50cqw;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
@@ -1488,12 +1490,12 @@ body {
 /* --- Editorial Multi-AI Reply & Cross-Review Desk --- */
 .reply-stage {
   margin-top: 22px;
-  width: min(1120px, 100vw - 48px);
+  width: min(1120px, 100cqw - 48px);
   text-align: left;
   animation: stage-enter 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .reply-stage:has(article:only-child) {
-  width: min(820px, 100vw - 48px);
+  width: min(820px, 100cqw - 48px);
 }
 .reply-stage .reply-toolbar-btn,
 .reply-stage select {
@@ -1566,11 +1568,34 @@ body {
   animation: pulse-colon 1.4s ease-in-out infinite;
 }
 
-/* Settings drawer on the new tab */
+/* Animate opening and closing only. Resizing tracks the sheet width immediately. */
+@property --settings-progress {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* The homepage and the settings portal share space when both can fit at 320px. */
+@media (min-width: 640px) {
+  :root {
+    --settings-width: clamp(320px, 45vw, 460px);
+  }
+  .new-tab {
+    padding-right: calc(var(--settings-progress) * var(--settings-width));
+  }
+}
+.new-tab[data-settings-open='true'] {
+  --settings-progress: 1;
+}
+@container (max-width: 360px) {
+  .new-tab[data-settings-open='true'] .composer-body textarea[rows="1"]:placeholder-shown {
+    white-space: pre-wrap;
+  }
+}
 .settings-sheet {
   --gutter: clamp(12px, 4vw, 20px);
   width: 100%;
-  max-width: 460px;
+  max-width: var(--settings-width, 100%);
   background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--background);
 }
 [data-slot='sheet-overlay']:has(~ .settings-sheet) {
@@ -1593,12 +1618,12 @@ body {
 }
 .settings-sheet nav[aria-label='设置分类'] {
   justify-content: space-between;
-  padding: 0 var(--gutter);
+  padding: 0 clamp(12px, 4cqw, 20px);
   gap: 0;
 }
 .settings-sheet nav button {
   padding: 8px 3px 12px;
-  font-size: clamp(12px, 3.2vw, 13px);
+  font-size: clamp(12px, 3.2cqw, 13px);
   border-radius: 0;
 }
 .settings-sheet nav button svg {
@@ -1642,7 +1667,7 @@ body {
   }
 }
 
-@media (max-width: 760px) {
+@container homepage (max-width: 760px) {
   .header-btn-wide span,
   .header-btn-wide kbd {
     display: none;
@@ -1652,9 +1677,10 @@ body {
   }
 }
 
-@media (max-width: 640px) {
+@container homepage (max-width: 640px) {
   .architect-frame {
     inset: 10px;
+    width: calc(100cqw - 20px);
   }
   .stage-header {
     padding: 14px 16px 6px;
@@ -1703,6 +1729,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .new-tab,
   .target-composer,
   .target-composer:focus-within,
   .target-send,

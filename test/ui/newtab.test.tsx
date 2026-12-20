@@ -851,12 +851,15 @@ describe('settings drawer', () => {
     render(<App />)
     await openSettings()
     const panel = await screen.findByRole('dialog', { name: '设置' })
+    const home = document.querySelector('.new-tab')
+    expect(home?.getAttribute('data-settings-open')).toBe('true')
     expect(panel.getAttribute('data-side')).toBe('right')
     expect(within(panel).getByRole('navigation', { name: '设置分类' })).toBeTruthy()
     expect(document.querySelector('textarea')).toBeTruthy()
     await act(async () => fireEvent.click(within(panel).getByRole('button', { name: '关闭设置' })))
     // It slides out before it goes; jsdom has no animations, so wait for the exit to finish.
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull())
+    expect(home?.getAttribute('data-settings-open')).toBe('false')
   })
 })
 

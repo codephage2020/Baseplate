@@ -193,6 +193,7 @@ export function NewTabShell({ shell }: { shell: ShellStore }) {
 
   return (
     <div
+      data-settings-open={settings}
       data-zen={zen}
       data-chat={!!round}
       data-backdrop={prefs.backdrop}
