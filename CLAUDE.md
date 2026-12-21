@@ -1,13 +1,10 @@
 # Baseplate
 
-An AI-era new tab page for Chrome: one box that asks Claude, DeepSeek, Kimi,
-ChatGPT, 豆包, 千问 or 元宝 through each site's own signed-in page (one
-platform on its site's tab, several in tiled real windows), opens an address
-or searches the web, with the things new tab pages have (clock and greeting,
-with the Chinese date beside it, frequent sites, a background). The answers
-stay on the sites: Baseplate keeps no history, no chat list and no API of its
-own. A Chrome extension (WXT, MV3), TypeScript, React, MIT-licensed. (The
-earlier Electron desktop app was retired once the extension covered it.)
+Baseplate is a Chinese-language Chrome new tab built with WXT, MV3,
+React and TypeScript. [README.md](README.md) explains search, navigation,
+tab context, the workspace and AI comparisons. The new tab shows live replies
+from the current round. Review forwards finished answers to a chosen site.
+Each site owns its accounts and history.
 
 Before changing code, read:
 
@@ -51,9 +48,9 @@ The rules are [docs/frontend.md](docs/frontend.md), guarded by
   a Settings switch only where the answer is genuinely theirs; nothing floats
   when a part can fail (Boundary per widget).
 
-When a change is done and checked, commit it on `main` and push it
-(`git push origin main`). Never open a pull request: the remote is where
-the work lives between sessions.
+Follow [AGENTS.md](AGENTS.md) for synchronization, direct push to
+`origin/main`, verification and the final build in the main worktree.
+Run [the project checks](docs/verification.md) before committing.
 
 Layout: `src/ui` the pages' React UI (WXT's `srcDir`, the `@` alias),
 `src/page` the DOM work a content script does in a site's page,
@@ -64,10 +61,9 @@ the suite (`test/ui` for the UI, `test/extension` for `extension/lib`).
 
 Commands: `npm run dev` (WXT, reloading), `npm run build` (to
 `out-extension/chrome-mv3`; load it unpacked), `npm run zip`,
-`npm run typecheck`, `npm test`, `npm run check:deps`. Browser checks on
+`npm run typecheck`, `npm test`, `npm run check:deps`, `npm run check:size` after building. Browser checks on
 stand-in pages, no sign-in: `npm run ext:check` (renders, opens no site,
-Settings lists the seven sites), `ext:send` (one platform asked on its own
-page, in front), `ext:health` (a broken selector set and the fallback),
+Settings lists the seven sites), `ext:send` (single-site delivery and attachments), `ext:health` (a broken selector set and the fallback),
 `ext:panels` (several platforms at once; a tiled real window each, reused by
 the next question), `ext:recover` (a site tab left without its script by
 reloading the extension), and `ext:relay` (a site's own page carrying its

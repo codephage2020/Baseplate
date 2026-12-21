@@ -121,17 +121,13 @@ A box on a page is [`Panel`](../src/ui/Panel.tsx): glass, one edge, one
 radius, one padding, optionally a title with a note and a one-line hint. A
 settings row, a list with a heading and a half-width box are all `Panel`
 (`Field` in Settings is one). The box the user typed into is
-[`Composer`](../src/ui/Composer.tsx); a key or a prefix is
+[`OmniBox`](../src/ui/newtab/OmniBox.tsx); a key or a prefix is
 [`Kbd`](../src/ui/Kbd.tsx); a question before it is acted on is
 [`Confirm`](../src/ui/Confirm.tsx). A second shape of any of these is a bug.
 
-The platforms a question can go to are not a row of buttons: the box carries
-one switch — 一家 / 多家, the choice the page is for — and the platforms
-themselves are a popover under it ([`Home.tsx`](../src/ui/Home.tsx)), opened by
-`@`, by turning the switch to 多家, or walked with ⇧Tab. A chooser that stands
-on the page when nothing is being chosen is the tiled row this replaced; a
-switch for the box's own behaviour belongs on the box, not in a panel's
-foot.
+[OmniStage](../src/ui/newtab/OmniStage.tsx) keeps the 一家 / 多家 switch
+on the box. The target picker groups search engines, sites and platforms.
+Use @ for context sources and platform matches. Shift+Tab cycles platforms.
 
 The page's measure is `--measure` (760px) and its gutter `--gutter` (24px),
 read as `.page-measure` (centred) or `.page-column` (from its parent's edge,
@@ -166,9 +162,9 @@ There is one way the interface is drawn: glass over the backdrop, radius by
 role, three shadow depths, Radix steps for text and meaning, the indigo
 brand (the rules above). An ASCII style was once
 offered as a choice in Settings → 外观; it has been removed, along with
-`[data-style]`, `STYLES` and `applyStyle`. What survives of that language is
-the new tab's own content, not the chrome: the ASCII water background and the
-platform marks beside the clock, each with its own switch.
+`[data-style]`, `STYLES` and `applyStyle`. ASCII 动画 is a background option.
+The target picker uses the service artwork credited in
+[brand-assets.txt](../extension/public/brand-assets.txt).
 
 ## Adding a shadcn component
 
@@ -184,15 +180,28 @@ delete components you stop using.
 
 ## The new tab
 
-The extension's new tab widgets live in
-[`newtab/`](../src/ui/newtab). The default backdrop is the drifting colour
-blobs ([`BlobBackdrop`](../src/ui/newtab/BlobBackdrop.tsx), several palettes,
-still under reduced motion); the ASCII water and the picture remain choices
-in Settings. Over a picture, text turns white
-with a soft shadow and the page carries `data-on-image`, which shared
-components read with `in-data-[on-image=true]:` rather than taking a prop.
-Surfaces that hold input (the box, popovers) are strong glass on
-any background.
+[NewTabShell](../src/ui/newtab/NewTabShell.tsx) coordinates the clock,
+settings, overlay and reply round. [Home](../src/ui/Home.tsx) composes
+OmniStage with AmbientDock and DrawerLayer. The webpage command frame
+also uses OmniStage. Keep intent, keyboard handling and source chips in
+the shared component.
+
+- Keep the box compact at rest. Preserve the draft across target changes.
+  The home row uses the first six visible sites. Share size and radius
+  between its icons, the drawer and the Settings preview. Let the drawer
+  fit columns to its own width.
+- Preview the three layouts and six backgrounds in the selected theme.
+  光韵 is the default. Keep the backdrop at full brightness during desktop
+  preview. Use `data-on-image` for picture-specific contrast.
+- At 640 px and above, the stage and workspace share the width left by
+  Settings. [SettingsResizeHandle](../src/ui/newtab/SettingsResizeHandle.tsx)
+  updates `--settings-width` during a drag and saves on release. Left and
+  Right adjust by 16 px, Home and End select the limits, and double-click
+  restores 360 px. Keep wheel and Escape handling local to the focused pane.
+  Below 640 px the full-screen sheet owns focus.
+- Keep reply states in ReplyStage. Surface incomplete reads, timeout
+  recovery and clipboard failures beside the results. Enable review only
+  when all participants have finished.
 
 Each widget sits in its own [`Boundary`](../src/ui/Boundary.tsx) (no
 fallback): one that throws while drawing goes, and the box stays. Each

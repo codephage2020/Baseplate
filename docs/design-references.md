@@ -7,6 +7,18 @@ Chrome extension's new tab, and what we already have. Read
 Radix colour steps, and no rule here licenses a second library for a job one already
 does.
 
+## Current implementation
+
+Use the [prototype](redesign-prototype.tsx) to understand the original visual
+ideas. For the shipped layout, compare [Home](../src/ui/Home.tsx) with
+[NewTabShell](../src/ui/newtab/NewTabShell.tsx). The compact input, six
+shortcuts and bottom workspace adapt to a resizable settings pane. Review
+design changes in each layout with both panes open and at compact width.
+[Frontend conventions](frontend.md) describe the current controls.
+
+The notes below record earlier decisions. 光韵 is the current default.
+The picker uses [bundled brand artwork](../extension/public/brand-assets.txt).
+
 ## Nova Tab mockup (2026-10-30)
 
 A self-contained HTML mockup ("Nova Tab · 智能新标签页") became the page's
@@ -16,7 +28,7 @@ spring for what answers the pointer. The whole interface — new tab, Settings,
 Options, the vendored shadcn parts — was restyled onto it, and the rules
 above (frontend.md, `test/style.test.ts`) were rewritten to hold it.
 
-Taken from it: the blob backdrop (the new default; the ASCII water and the
+Taken from it: the blob backdrop (the default at adoption; the ASCII water and the
 picture remain choices), the glass box that lifts and takes the current
 target's halo while typed in, the platform panel's grouped grid with kind
 badges, suggestion rows as icon + title + detail + action chip, dial tiles

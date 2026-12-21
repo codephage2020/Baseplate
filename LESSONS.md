@@ -15,11 +15,17 @@ endpoints for saved chats, offered a side panel and select-to-ask, and let
 the user add OpenAI-compatible providers. Each part worked; together they
 made a second client that had to be kept in step with seven sites, and the
 new tab — the thing the user actually opens — was the smallest part of it.
-The owner's decision (2026-10-29): the history belongs to the sites, the
-answers are read there, and Baseplate only puts the question in. Before
-adding something that holds, lists or re-renders a site's content, ask
-whether the site already does it; if it does, the new tab's job is the one
-action that gets the user there.
+The archive was removed in October 2026. The current
+[reply stage](src/ui/newtab/ReplyStage.tsx) displays one round and reads
+fresh snapshots from the sites. Keep round records limited to identifiers
+and tab references. Check that a stale round cannot submit another review
+([panel review tests](test/extension/panel-review.test.ts)).
+
+**Keep keyboard and wheel handling local to each pane.** Desktop Settings
+and the workspace can both be open. Scrolling Settings must leave the drawer
+alone. Escape closes the focused pane and the active workspace tab survives
+a Settings toggle. The compact sheet owns focus below 640 px. Seen once in
+`dc6d43a`. See [new-tab tests](test/ui/newtab.test.tsx).
 
 **An iframe of a site is a second account, not a panel.** The first plan for
 asking several platforms at once was iframes side by side on one page.

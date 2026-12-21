@@ -1,20 +1,19 @@
 # Roadmap
 
-Where Baseplate goes next, measured against
-[Lumno](https://github.com/kubai087/lumno-extension), a mature new tab
-extension. Lumno reaches AI only by opening a site and typing the question
-in (no API, no streaming, no conversation of its own), so Baseplate keeps its
-own way there. What it does take from Lumno is the rest: the box's search,
-the new tab's detail, ways in from any page, and the discipline around the
-code. Each item is one commit, checked as [verification.md](verification.md)
-says; tick it when it is pushed.
+This checklist records shipped work and earlier product decisions. See
+[PRODUCT.md](../PRODUCT.md) for scope and [verification.md](verification.md)
+for checks. The project ships a Chinese-language unpacked Chrome extension.
 
-Decided (2026-10-23): no translations for now (Baseplate is for its user's
-own Chrome, in Chinese); no store release, Firefox build or update notices;
-the command bar on any page comes after the box's search, which it reuses.
-Every feature the user meets has a switch in Settings, shipped in the same
-commit, with a test that turning it off turns it off; the user tests the
-real sites.
+## Current workflows
+
+- [x] Route plain drafts among direct navigation, keyword search and AI.
+      Reuse OmniStage in the new-tab overlay and webpage command bar.
+- [x] Attach tab, group or clipboard context with @. Offer editable excerpts
+      for webpage summaries and comparisons.
+- [x] Display current replies, copy individual results and request a separate
+      cross-review from an enabled platform.
+- [x] Pair the workspace drawer with desktop Settings. Preview theme-aware
+      backgrounds, layouts and site icons. Keep JSON formatting and notes local.
 
 ## 0. Groundwork
 
@@ -38,15 +37,13 @@ real sites.
 - [x] Scopes as data, about thirty sites, and the user's own (a template
       and aliases) in Settings; local scopes for tabs, bookmarks, history.
 - [x] Slash commands: `/settings`, `/layout`, `/new`.
-- [x] Keys: a number picks its row, Ctrl+N/P move, Esc closes one layer at a
+- [x] Keys: Cmd/Ctrl plus a number picks its row, Ctrl+N/P move, Esc closes one layer at a
       time; `aria-activedescendant` for the chosen row.
 
 ## 2. The new tab
 
-- [x] Sites: more than eight, dragged to reorder, columns and size set,
-      removal undone from the row. (Not yet: groups, a plate of each icon's
-      own colour — two tiles of one line are a grid, and the undo is a line
-      under the row rather than a toast, because a toast is a library.)
+- [x] Sites support drag, removal and undo. The drawer adapts its column
+      count and the home row shows up to six shortcuts.
 - [x] Bookmarks as a bar or a grid, folders opening in place.
 - [x] Clock: 12 or 24 hours, seconds, two faces, size.
 - [x] Pictures: Bing's of the day, a link, a kept library, all cached in
@@ -64,10 +61,7 @@ real sites.
 
 ## 3. Ways in
 
-- [x] A command bar on any page (⌘⇧K, in a closed shadow root): the box,
-      asking through the new tab's own path (changed 2026-10-29: it used to
-      open the side panel; the question now opens the new tab with it in the
-      box, one Enter away).
+- [x] A webpage command bar (⌘⇧K) sends directly to the selected platforms.
 - [x] Settings as an options page of its own.
 - [x] Right-click 添加到常用网站; an omnibox keyword (`bp <question>`, which
       opens the new tab with the question in its box).
@@ -80,9 +74,8 @@ real sites.
 - [x] Actions with prompts the user can edit: 翻译, 解释, 总结, 搜索.
 
 **Removed 2026-10-29**, by the owner's decision: the pill, its actions, the
-browser's side panel and the toolbar button that opened it. A new tab page
-that keeps a panel of AI answers is a second client, not a new tab; a
-selection is asked by copying it into the box.
+browser's side panel and the toolbar button that opened it. The current
+workflow lets users select a page in 总结网页 and edit its excerpt.
 
 ## 5. Data
 
@@ -99,7 +92,7 @@ selection is asked by copying it into the box.
 - [x] A test that no usage-tracking code exists.
 - [x] The new tab's first paint measured (User Timing, read by `ext:check`).
 - [x] Welcome page, removed 2026-10-29: the platforms, their order and the
-      switches are in Settings → 提供商, and the first run no longer has a
+      switches are in Settings → AI 平台, and the first run no longer has a
       sign-in state to walk through (the sites show their own).
 
 ## Not taken

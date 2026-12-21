@@ -2,7 +2,7 @@
 
 ## Platform
 
-web
+Chrome extension (Manifest V3), distributed as an unpacked build.
 
 ## Users
 
@@ -19,23 +19,16 @@ machine, permissions nobody else could read.
 
 ## Product Purpose
 
-The new tab is where a question starts. Baseplate puts one box on it, takes
-the question to the site the user already uses — or to several of them at once,
-one real window each — and leaves the answer there, beside the things a new tab
-page has (clock, frequent sites, a background), so the path from a tab to an
-answer has no detour through a site's own new-chat page. Success is that the
-user stops opening a site to ask something: the tab they were going to open
-anyway is where it gets asked, hundreds of times a day, without the page
-getting in the way.
+Use one input for opening a site, searching the web and asking a question.
+Show the intended action before Enter. Let the user bring in a tab, a group,
+clipboard text or an edited excerpt, then choose who receives it.
 
 ## Positioning
 
-Baseplate asks through the pages the user is already signed in to: what the
-user sees in the original page is what it types into, and the answer is read
-there. It keeps no conversation, no list of chats and no sign-in state of its
-own — the sites do, as they do when the user asks there. A neighbouring new tab
-page could copy the box; it could not copy this path without either an API key
-and a second account, or a service of its own that sees the question.
+Baseplate uses the user's signed-in AI websites. A single question can reach
+several sites, and the new tab displays their current replies together.
+The user can ask an enabled platform to review the completed answers in a
+fresh chat. The sites own long-term history and account management.
 
 ## Operating Context
 
@@ -64,16 +57,12 @@ widgets' own switches.
 
 What the code does today, held as invariants rather than promises:
 
-- Nothing is sent to a host the user did not choose.
-  `test/no-tracking.test.ts` pins every reachable host, and the hot-list,
-  stock and currency cards iTab shows were refused for exactly that reason
-  (`docs/roadmap.md`, §2).
-- Asking needs no API key and no second sign-in.
-- The conversations stay on their sites. No archive, no chat list, no answer
-  page, no side panel, no select-to-ask, and no provider of the user's own:
-  Baseplate types into the site's page and stops there. A new tab
-  re-creating a platform's chat management made it a second client rather
-  than a new tab.
+- The user chooses AI recipients. Group summaries, relay and cross-review
+  can share material across sites. Make those destinations visible.
+- Search suggestions can transmit keywords during typing. Respect source
+  settings and suppress suggestions while working with attached material.
+- Each platform uses its existing browser session. The extension keeps
+  session references for live results and leaves persistent chats on the sites.
 - Several platforms at once are several real windows, tiled — never iframes,
   which would be a second origin to sign in to inside the site's own page.
 - Chrome extension only; the Electron desktop app was retired early in the
@@ -91,19 +80,19 @@ shows the checks in `docs/verification.md` before it is committed.
   coined; no `·` as a separator. The rest of the voice and the whole visual
   language are `docs/frontend.md` (design rules) — this file does not restate
   them.
-- The page's identity is its content, not its chrome: the ASCII water and the
-  platform marks beside the clock, each behind its own switch.
+- Keep the compact input and frequent sites visible across layouts. The
+  workspace holds longer lists and tools. Settings previews share the page
+  on desktop. Focus mode gives priority to the clock.
 - References the user pointed at: **iTab** (an Edge add-on) as the shape of a
   new tab that carries 小组件, and **Lumno** as a mature new tab extension to
   measure against.
 
 ## Evidence on Hand
 
-Real: the box with bookmarks, history, scopes, suggestions and slash commands;
-the sites' row; the day in the Chinese calendar beside the greeting; one
-platform asked on its own site's tab, several in tiled real windows, a site's
-own 「换一家问」 row; 6 browser checks (`npm run ext:*`); 339 tests in 45
-files; `LESSONS.md` for what broke before and the rule that now catches it.
+See the [user guide](README.md) for shipped workflows, the
+[verification guide](docs/verification.md) for automated coverage and
+[real-site acceptance](docs/acceptance.md) for checks requiring sign-in.
+Use the current Vitest report for suite counts.
 
 Absent, and not to be invented: other users, testimonials, customers,
 benchmarks, pricing, analytics of any kind, a store listing, screenshots of

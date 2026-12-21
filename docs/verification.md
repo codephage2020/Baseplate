@@ -1,13 +1,14 @@
 # Verification
 
-A change is committed only when it shows each of the following. Say which
-were run and what they printed; a check that wasn't run is listed as not
-run, never left out.
+Use Node.js 24 and `npm ci`. Record commands, outcomes and skipped checks.
+For documentation-only changes run step 1, `git diff --check` and verify
+relative links, commands and UI labels against source. Steps 2–7 apply
+to changes affecting the corresponding behavior.
 
 1. **The build and the suite.** `npm run typecheck` (the shared code, UI
    and tests, then the extension on WXT's config), `npm test`,
    `npm run check:deps`, `npm run build` and `npm run check:size` (the
-   build within its budget, 2.6 MB in all, 620 kB a chunk, 80 kB a content
+   build within its budget, 2.6 MiB in all, 620 KiB per JS file, 80 KiB a content
    script) pass. Run the whole suite, not the tests you think you touched.
 
 2. **A test that fails without the change.** Put the old code back, run the
@@ -15,41 +16,29 @@ run, never left out.
    error). Then restore the change and see it pass. Say which test failed
    and how.
 
-3. **The browser checks.** After `npm run build`, the checks that cover the
-   change, each `node scripts/dev/<name>.mjs` (or `npm run ext:<name>`):
-   `ext-check` (the pages render; no site opens on its own; Settings lists
-   the seven platforms, offers 打开网页 for one and no 新增提供商; the rows
-   list a bookmark and a visited page, pinyin finds one, a page picked for
-   the text heads the page rows (the box's own action rows lead the list)
-   until 记住选择 is turned off, a local prefix (`bm`)
-   lists only its own source, "/" lists the commands, and ⌃N then Esc reach
-   and let go of a row by keyboard alone, and the clock reads 12 hours with
-   seconds, stacked and large from prefs, a removed tile comes back from the
-   row's undo, a tile dragged past another swaps and is saved, and the row's
-   count and columns follow prefs; Settings opens from the page's own button
-   (the corner one, no edge trigger) and the day in the Chinese calendar rides
-   beside the greeting, a step smaller than it; a bookmark bar shows the
-   first level and opens a folder's pages in place; Bing's picture of the day
-   is fetched from a stand-in and can be kept; the day's line shows only once
-   turned on; the command bar opens on an ordinary page with ⌘⇧K, lists rows,
-   opens a typed address and closes on Esc; options.html shows the same
-   sections in a tab of its own; a site added from the menu's own prefs lands
-   first, and the omnibox keyword is "bp"; the small prefs reach storage.sync
-   and the day's state does not),
-   `ext-send` (a question typed on the new tab for one platform is typed into
-   the stand-in site's own page, in front, with no answer page opened and the
-   new tab left in place; a file reaches the page's upload input),
-   `ext-panels` (two platforms at once: a tiled popup window each on a
-   stand-in site, the question in both, the same windows reused by the next
-   question and one made again after it is closed), `ext-health` (a broken
-   selector set, the fallback), `ext-recover` (a site tab left without its
-   script by reloading the extension, loaded again and asked) and `ext-relay`
-   (the 「换一家问」 row under a stand-in site's last answer: it names the
-   platforms, carries the question to the one clicked, which comes to the
-   front and is asked there; the switch hides it). They use throwaway
-   profiles and never sign in. Each exits non-zero when it fails; read its
-   `errors` too. `ext-check` also waits for the box's pickers: with the
-   choices remembered, they are there without a site read.
+3. **The browser checks.** After building, run the relevant Playwright
+   scripts against stand-in pages with disposable profiles. Inspect both
+   the exit status and the reported errors.
+
+   | Command | Area |
+   | --- | --- |
+   | `npm run ext:check` | Rendering, search, shortcuts, settings, preferences and backup |
+   | `npm run ext:send` | Single-site delivery and attachments |
+   | `npm run ext:panels` | Tiling, reuse and replacement of closed windows |
+   | `npm run ext:health` | Broken selectors and fallback |
+   | `npm run ext:recover` | Recovery after extension reload |
+   | `npm run ext:relay` | Forwarding a question between sites |
+
+   **Focus assertion in ext:send.** [The script](../scripts/dev/ext-send.mjs)
+   expects `siteTabActive` after delivery. The [new-tab API](../extension/lib/newtab-api.ts)
+   calls `returnToStage` for a successful tracked send. Check delivery and
+   final focus separately against S1 and S2 in the manual checklist.
+
+   For live replies and context, also inspect
+   [panel review](../test/extension/panel-review.test.ts),
+   [page extraction](../test/extension/context-harvester.test.ts) and
+   [new-tab interactions](../test/ui/newtab.test.tsx). Use the
+   [manual checklist](acceptance.md) for focus, real replies and review.
 
 4. **The real sites.** A change to the DOM adapter (`src/page`), the
    selectors, the panels, sending or the relay is also checked on the real
@@ -87,9 +76,10 @@ One goal per commit. The message says what changed and why, what was run
 (the checks above), and what was broken by hand to prove the tests. No AI
 attribution lines.
 
-Commit straight to `main` and push it (`git push origin main`) once the
-change is done and checked. No branches, no pull requests: the remote is
-where the work lives between sessions.
+Follow [AGENTS.md](../AGENTS.md). Push the checked commit with
+`git push origin HEAD:main`, fetch again and compare HEAD with origin/main.
+Check worktree status. In the primary checkout, run `git pull --ff-only`
+and `npm run build`, then verify `out-extension/chrome-mv3/manifest.json`.
 
 GitHub runs step 1 again on every push to `main`
 ([`.github/workflows/check.yml`](../.github/workflows/check.yml)). A red run

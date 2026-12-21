@@ -1,14 +1,9 @@
 # Architecture
 
-Baseplate is a Chrome extension (WXT, MV3): an AI-era new tab page. Where a
-new tab has a search box, it has one box that asks the web chat sites
-(Claude, DeepSeek, Kimi, ChatGPT, 豆包, 千问, 元宝); it also opens a typed
-address and searches the web, and it has what new tab pages have. It sends
-through each site's own signed-in page: what the user sees in the original
-page is what it types into, and where the answer is. Baseplate keeps no
-conversation, no list and no sign-in state of its own — the sites do, as
-they do when the user asks there. (It began as an Electron desktop app,
-retired once the extension covered it.)
+Baseplate is a Manifest V3 extension built with WXT and React. The
+new tab and webpage command bar share an input component. The worker sends
+questions through signed-in site tabs. The new tab can display and compare
+current replies. Each site owns its sessions and persistent chat history.
 
 This page says what each part is responsible for, where its truth lives, and
 how it fails. Before changing a part, read its section and the source it
@@ -29,87 +24,26 @@ that folder unpacked in Chrome.
 ## Pages
 
 - **The new tab** ([`newtab/NewTabShell.tsx`](../src/ui/newtab/NewTabShell.tsx)).
-  Does only what a new tab does: no list of conversations, nothing of a
-  site's content. On the home screen
-  the clock and greeting, the box, the sites under them, the layout and the
-  settings in the sidebar on the right edge, over the user's picture,
-  the ASCII ocean (`vendor/ascii-sharks`) or a plain tint. The ocean is as
-  the user sets it under Settings → 外观 (`newtab.ocean`, each a level 0–3,
-  2 as made, `OCEAN_SCALES` turning it into a multiplier): 鱼群 (how many
-  fish, the sharks with them), 水面 (how much what swims and the
-  pointer ripple the surface) and 点击效果 (how far and hard a click
-  splashes); a change reaches the swimming water without starting it over
-  (`OceanEngine.setOptions`). Either side of the time and the greeting,
-  their bottoms on the greeting's, the chosen platforms' marks in ASCII, one per platform asked: the first chosen
-  on the time's right, the next on its left, and so on outward
-  ([`AsciiMarks.tsx`](../src/ui/newtab/AsciiMarks.tsx), drawn cell by cell
-  the way the ocean draws a shark's hide by
-  [`marks.ts`](../src/ui/newtab/marks.ts); the art in `marks-art.ts` is
-  traced from each logo by `node scripts/dev/ascii-marks.mjs <svg dir>`.
-  The drawing itself is shared ([`ascii-art.ts`](../src/ui/newtab/ascii-art.ts)):
-  a search site the box would open (the picker's target, not a typed prefix)
-  shows a mark made in the page from the site's icon
-  ([`AsciiSiteMark.tsx`](../src/ui/newtab/AsciiSiteMark.tsx); `imageToArt`
-  samples the icon cell by cell — a near-white inside a coloured icon
-  (`isPaper`, YouTube's play triangle) counts as empty when the icon's own
-  colour outnumbers it, so a knocked-out shape is a hole and not a tile in
-  the tint — `tintOfImage` takes its colour, the mark is
-  kept for the session, and an icon the browser has not cached draws
-  nothing).
-  With the clock widget off they sit over the box's
-  right end instead, the first chosen rightmost. Their canvases are no
-  taller than the time, so picking platforms never moves the clock or the
-  box, and they are inverted with the water in a light theme. The areas the
-  marks are drawn in are handed to the ocean as keep-out areas (`keepOut`,
-  refs `NewTabShell` shares between them): fish are pushed out of them and
-  sharks steer around them from a little ahead, so nothing swims over or
-  under a mark. Every line of text the page draws over the water is handed
-  in the same way, marked `data-over-water` and measured in one place by the
-  shell (the time, the greeting, the box's hint, the sites' names), each with 10px of room for a body around it: a shark is
-  steered by its snout, and a line only as tall as its glyphs is one its
-  flank still sweeps. A shark passing under a line took it below 4.5:1 for
-  as long as it was there, and the water's tiles are opaque, so nothing is
-  drawn under text. Under the box are the rows (`newtab.rows`, in
-  [`newtab.ts`](../src/shared/newtab.ts)): 常用网址, 历史网址 and 书签, each
-  with its switch, their order set in Settings → 新标签页 (框下面排什么); a
-  row turned off is not drawn and its source never read. The 常用网址 row is
-  the sites the user added first, then a built-in list of the everyday ones
-  (`DEFAULT_SITES`), not the browser's most visited — the 历史网址 row is
-  already that (the newest pages, one tile a site, `recentHistory`); the
-  书签 row shows the
-  view Settings picks (a bar or a grid, below). The tiles' `+` opens a
-  small form for an address, and removing a tile hides a built-in site or
-  deletes an added one (`newtab.customSites`). A tile is
-  dragged past another to reorder (`sites-order.ts`): it rearranges the
-  user's own, or takes one of the built-in ones into them (dropped on one of
-  the user's, where that one is; dropped on a built-in one, at the end). A
-  tile
-  taken off is offered back by the row for six seconds. How many show, the
-  columns they wrap to (4, 5, 6, 8), the tile size, the icon ground's corner
-  (方角, 圆角, 圆形) and whether the names show under the icons are
-  `newtab.siteRow` (8 tiles, 4 columns, medium, 圆角, named as made), set in
-  Settings → 常用网址. A tile wears no frame of its own: the icon's ground
-  is the surface, and a quiet glass shows only under the pointer — as the
-  history pills and the bookmark chips. A drag that ends does not open the
-  site: dnd-kit
-  stops such a click only by propagation, so the row refuses, at the
-  document's own capture layer, any click that lands farther from where its
-  pointer went down than the sensor's activation distance
-  (`Sites.tsx`, `DRAG_CLICK_PX`). A tile's icon is the browser's favicon
-  where the cache has it — and the cache serves 32px at most, so a tile
-  drawing more than that also asks the favicon services and shows their
-  sharper answer (`faviconOnline`, a data
-  URL remembered for the session; the services are
-  [favicon-services.ts](../src/shared/favicon-services.ts)), else the host's
-  first letter (`Favicon.tsx`). The
-  arrangement is one of three (`newtab.layout`, [`Home.tsx`](../src/ui/Home.tsx)):
-  居中, 靠左 and 分栏 (the clock one side, the box the other) — picked in
-  Settings → 新标签页; hiding the clock is 显示什么's single
-  switch, not a fourth layout. The box itself holds its size: what a target
-  adds (a platform's model and strength pickers) unfolds in a strip of the
-  target's colour under it, and folds away when the target does not add
-  anything. Its send button is there from the first paint, named for what
-  the target does (提问, 搜索, 站内搜), and disabled while the box is empty.
+  The shell coordinates focus mode, settings, the command overlay and
+  the current round. [Home](../src/ui/Home.tsx) refreshes source metadata
+  on focus and composes two instances of [OmniStage](../src/ui/newtab/OmniStage.tsx).
+  Cmd/Ctrl+K toggles an overlay with an independent draft. Cmd/Ctrl+, toggles Settings.
+
+  [AmbientDock](../src/ui/newtab/AmbientDock.tsx) shows up to six visible
+  shortcuts with the saved icon size and radius. A matching open chat takes
+  priority over a history link. The active group can be summarized directly.
+
+  [DrawerLayer](../src/ui/newtab/DrawerLayer.tsx) opens with Alt+Down,
+  the trigger or a downward scroll. 全部站点 holds sites and recent history,
+  精选书签 holds the bookmark view, and 快捷工具 contains JSON formatting,
+  notes and enabled AI tools. Notes persist in `localStorage` under
+  `baseplate.notes`. JSON lives in component state. The grid respects the
+  saved site count and fits columns to its width.
+
+  Layouts are 居中, 靠左 and 分栏. The default background is 光韵 (`wave`).
+  山湖, 光斑, ASCII 动画, 纯色 and 图片 are alternatives. The ocean's fish,
+  surface and splash levels update through `newtab.ocean`.
+
   Settings open in a right-hand sheet from the settings button or
   `/settings`. The page makes room for a live preview. Drag the left edge
   or focus it and use the arrow keys to resize the sheet. The width stays
@@ -117,11 +51,12 @@ that folder unpacked in Chrome.
   Double-click the edge to reset it. The workspace drawer fits beside the
   sheet and resizes with it. Escape closes the pane with keyboard focus.
   Below 640px the sheet fills the screen.
-- **The box** ([`Home.tsx`](../src/ui/Home.tsx) with `web`): Enter asks the
-  chosen AI; text that is an address (`urlOf` in
-  [`shared/newtab.ts`](../src/shared/newtab.ts): a scheme, or one word
-  shaped like a host, not a file name) opens in the tab instead; ⌘Enter
-  searches with the browser's default engine (`chrome.search`). A full-width
+- **The box** uses `boxIntent` in [box-query.ts](../src/shared/box-query.ts)
+  for plain single-AI drafts. Addresses and matching shortcuts take priority.
+  Question cues, line breaks and text longer than 18 characters favour AI.
+  Short keywords favour search. Scopes, attachments, tools, mentions and
+  multiple recipients have separate handling. Shift+Enter asks the AI when
+  search is offered. Cmd/Ctrl+Enter searches a plain draft. A full-width
   stop is a dot only when the host is then a plain domain
   (`normalizeHostDots`). Rows under the box come from open tabs, bookmarks,
   frequent sites and the history, in that order, each page once
@@ -169,13 +104,9 @@ that folder unpacked in Chrome.
   that page is already open; ⌘1–⌘8 take a row outright (a plain digit stays
   text, for "chatgpt4"); Esc takes back one layer — the chosen row, then the
   pinned scope. The listbox names the chosen row
-  (`aria-activedescendant`), so a screen reader follows the arrows. Nothing
-  is chosen on its own, so the first row never takes Enter. Tab after a known prefix
-  pins that place: later text searches only there, and Backspace on an empty
-  box takes the pin off. The pin sits left of the text, inside the box, and
-  changes the box with it: the placeholder says where the words go
-  (`在 GitHub 里搜，Esc 取消`), and a pinned site takes the clock's right
-  side for its own ASCII mark, in place of the platforms'. The prefixes are data
+  (`aria-activedescendant`), so a screen reader follows the arrows. Tab pins a
+  recognized prefix. Backspace on an empty draft removes the pin.
+  The chip and placeholder show which scope is active. The prefixes are data
   ([`search-scopes.ts`](../src/shared/search-scopes.ts)): about thirty sites
   as made (`gh`, `bd`, `bi`, `gg`, `zh`, `bili`, `yt`, `wiki`, `npm`, `xhs`,
   `tb`, `jd`, `dict`, `tr`…), each with aliases and a `{query}` template,
@@ -187,46 +118,37 @@ that folder unpacked in Chrome.
   instead of searching: the box asks bookmarks and history for the words
   after the prefix (not the whole text) and lists only that source's matches;
   a typed address and the engine's suggestions are left out under them
-  (`suggestionsFor`'s `only`). A pin searches nothing on them: Enter opens
-  the chosen row, and with nothing chosen the question stands.
+  (`suggestionsFor`'s `only`). Enter takes the selected result or the first local
+  match. An empty local result keeps the page open.
   A box starting with `/` is the page's own verbs, not a search
   ([`commands.ts`](../src/shared/commands.ts)): `/settings`, `/layout`
   (each layout a row; `/layout sp` narrows them), `/new`, `/theme` (light, dark, system — it
   opens Settings), `/help` (a sheet saying what the box does). A command
   answers to a Han word too (`/设置`), the rows are the only rows (no pages,
   no engine's suggestions), and nothing is sent anywhere: an unknown `/…`
-  and a refusal both end in Enter doing nothing. Whom a question goes to is
-  not a row of buttons: the box carries the switch between one platform and
-  several (一家 / 多家, on the box itself, so the thing the page exists for is
-  not found in a panel's foot), and the platforms are a popover under it — `@`
-  opens it narrowed by the word after it (Enter takes the first match and
-  leaves the box empty for the question), turning the switch to 多家 opens it
-  for the picking, and ⇧Tab walks them round — Tab keeps its prefix. Turning
-  the switch to 多家 makes the platforms the aim; from a site or an engine the
-  first chosen platform takes it, and the panel opens to pick the rest. Asked
-  of several platforms, the box shows a row per platform with its own model
-  and thinking strength; each row is there from the first moment and fills in
-  as its platform answers, and a platform with nothing to choose loses its
-  row. The first row under the box is the box's own — it names every platform
-  the question reaches, and taking it asks them all: only a row naming another
-  target re-aims. A pinned site scope takes Enter away from the platform (it
-  searches the site), so the box's switch and the platform's strip fold while
-  one is pinned: no model or strength to pick, no files to attach, back when
-  the pin is gone.
-- **The clock.** [`newtab/Clock.tsx`](../src/ui/newtab/Clock.tsx) reads the
-  prefs in [`clock.ts`](../src/shared/clock.ts): 24 hours (with a leading
-  zero) or 12 (with 上午/下午), seconds or not (ticking every second when
-  they show, else on the minute), a face (`plain` one line, `stacked` the
-  hours over the minutes at 0.62 of the size), one of five sizes
-  (40, 56, 76, 104 and 132px — the type scale's clock step is the middle
-  one), a font (the interface's own, the system's serif stack for digits, or
-  the mono) and a weight (thin 200 as made, regular, bold).
-  Settings → 新标签页 has all six, and only while the clock is shown.
-  Beside the greeting, a step quieter, the day in the Chinese calendar
-  (`lunarDate` in [`shared/calendar.ts`](../src/shared/calendar.ts), from
-  `Intl`'s own `zh-CN-u-ca-chinese`; a runtime that cannot say it draws no
-  tail rather than a guess). It is a tail to the greeting's sentence, not a
-  line of its own, so the clock stays two lines tall.
+  and a refusal both end in Enter doing nothing. Tab pins a recognized prefix before cycling
+  enabled platform pairs. Shift+Tab cycles individual platforms. 一家 / 多家
+  controls recipients. Model and effort choices load separately per site.
+  The last target and selection live in localStorage.
+
+- **Context and quick tools** use separate reading paths.
+  [context-harvester.ts](../extension/lib/context-harvester.ts) lists HTTP(S)
+  tabs and groups in the current window. Selecting an @ source adds a removable
+  chip. On submission, `harvest` validates tab identity and URL, tries script
+  injection and falls back to the top-frame content script. It checks the
+  returned URL and rejects empty text. Each block carries a title, full URL
+  and up to 12,000 characters. Clipboard text is read when selected and capped
+  at 12,000 characters. `contextPrompt` quotes the material before the question.
+  [QuickTools](../src/ui/newtab/QuickTools.tsx) requests `read-page`
+  for one summary page or two to four comparison pages. The user can edit
+  excerpts of up to 8,000 characters per page before adding them to a question.
+  Engine suggestions pause while tools or context chips are active.
+
+- **The clock** uses [StageClock](../src/ui/newtab/StageClock.tsx) for the
+  compact header and focus mode. Clicking the time enters focus mode with
+  seconds, a lunar date and the selected face, size, font and weight.
+  Clicking again or pressing Escape restores the regular layout.
+  StageMasthead supplies the greeting and lunar date.
 - **A line for the day.** Off as made (`newtab.dayLine`); Settings →
   新标签页 → 每日一句 turns it on, and the clock draws a sentence under the
   greeting. The sentence is the same all day and another tomorrow, picked by
@@ -250,7 +172,7 @@ that folder unpacked in Chrome.
   when it is saved.
 - **Bookmarks on the new tab.** Off as made, by the 书签 row's switch; the
   row on, Settings → 新标签页 picks a
-  **bar** (the first level under the box, a folder opening its pages in place,
+  **bar** (the first level in the drawer, a folder opening its pages in place,
   and a folder inside that opening itself) or a **grid** (every page under the
   folders, flattened, at most 120). The tree comes from
   `window.newtab.bookmarkTree` (`chrome.bookmarks.getTree`, web pages only,
@@ -295,8 +217,8 @@ that folder unpacked in Chrome.
   外观 (the theme, the backdrop and its own
   settings: the blobs' palette, the water's levels, the picture and its
   library), 新标签页 (the layout, the clock — its own settings grouped in
-  one sub-card while the clock is shown —, the day's line, the rows under
-  the box with the bookmarks' bar-or-grid on the bookmarks row itself),
+  one sub-card while the clock is shown —, the day's line, AI tools, workspace
+  visibility and bookmark layout),
   常用网址 (how many sites show and how the tiles look, the sites of the
   user's own, the hidden ones back), 搜索 (which engine a plain Enter
   asks, the rows the box lists, the prefixes of the user's own, where the
@@ -316,7 +238,7 @@ that folder unpacked in Chrome.
   to flash light first.
 - **Held to its size, its silence and its speed.** `npm run check:size`
   ([`scripts/check-size.mjs`](../scripts/check-size.mjs)) fails a build over
-  2.6 MB in all, 620 kB in one chunk or 80 kB in a content script — the
+  2.6 MiB in all, 620 KiB in one JS file or 80 KiB in a content script — the
   content scripts run on every page. `test/no-tracking.test.ts` names every
   host the code reaches (the platforms, the search engines' suggestions,
   Bing, the repository's `selectors.json`) and fails on one that
@@ -332,20 +254,14 @@ that folder unpacked in Chrome.
   an address opens in a new tab, anything else opens the new tab with the
   question already in its box (`askInNewTab`), one Enter from the platform
   the user picks there.
-- **The command bar** ([`command-bar.content.ts`](../extension/entrypoints/command-bar.content.ts)):
-  the new tab's box on any page, ⌘⇧K (Ctrl+Shift+K; the manifest's
-  `open-command-bar`, rebindable at chrome://extensions/shortcuts, or the key
-  caught in the page itself). It is a `position: fixed` host in a shadow root
-  ([`shared/command-bar.ts`](../src/shared/command-bar.ts): size, place, the
-  shortcut's test), so the page's styles cannot reach it; a click outside or
-  Esc closes it. What is typed is read by the same `box-query.ts` the new tab
-  uses — a typed address or a chosen open tab, a search (⌘Enter), a pinned
-  prefix with Tab, a question — but a content script has no `tabs` or
-  `topSites`: the worker answers those (`command-bar-pages`). An address opens
-  in that tab, a search goes to the browser's engine, and a question opens the
-  new tab with it in the box (`command-bar` in
-  [`lib/command-bar.ts`](../extension/lib/command-bar.ts)). Slash commands do
-  nothing there: the bar has no settings of its own.
+- **The webpage command bar** loads on demand. The
+  [launcher](../extension/entrypoints/command-bar.content.ts) mounts
+  `command.html` inside a closed shadow root on supported top-level pages.
+  Cmd/Ctrl+Shift+K is the rebindable Chrome command. The launcher also
+  handles Cmd/Ctrl+K. A MessageChannel connects the frame to the launcher.
+  The worker supplies `command-bar-pages`, checks selected tabs and enabled
+  platforms, and routes `bar-submit` to single or tiled sending.
+  Closing the bar restores the previous focus.
 - **On a site's own page** ([`relay.content.ts`](../extension/entrypoints/relay.content.ts)):
   once a reply there has finished (no streaming mark, no stop button), a
   「换一家问」 row sits under it, naming the other platforms the user has on.
@@ -395,12 +311,8 @@ that folder unpacked in Chrome.
   [`sender.ts`](../extension/lib/sender.ts) opens the platform's new chat in
   the tab it already has (else a new one, adopted into the collapsed
   「Baseplate」 tab group, [`tab-group.ts`](../extension/lib/tab-group.ts)) and
-  brings it to the front (`askInSite`): the user asked for that page, and the
-  answer is read there. Nothing is rendered or kept by Baseplate. A question
-  typed on a site's own page by the 「换一家问」 row is asked the same way. A
-  failure says why under the box
-  (`没能在这个平台的页面上提问`, or the adapter's own reason) instead of
-  waiting; the site's page is in front, so the user sees it too.
+  brings it forward for the send. The new-tab API returns focus to the
+  stage after a successful tracked send. Failures appear under the box.
 - **Several platforms at once: the panels**
   ([`panel-windows.ts`](../extension/lib/panel-windows.ts)). One real popup
   window each — never an iframe: a site embedded in another page would be a
@@ -408,8 +320,7 @@ that folder unpacked in Chrome.
   windows are tiled over the work area of the screen the asking window is on
   ([`panels.ts`](../src/shared/panels.ts) divides it: up to three side by
   side, more in a grid two deep), and each site's own composer is typed into
-  and sent in turn (`askInSite` with the panel's `tabId`). Answers stay on
-  the sites; nothing is rendered or kept here. The window group is remembered
+  and sent in turn (`askInSite` with the panel's `tabId`). The window group is remembered
   in `storage.session` (`panels`), so the next question sends the same
   windows to their new chats and puts them back in place — a window the user
   closed is made again, and one whose platform was not asked for this time is
@@ -441,12 +352,20 @@ that folder unpacked in Chrome.
   files cross the runtime bridge as base64, since Chrome serializes messages
   as JSON), and the page waits until they finish before sending. A site that
   has no upload input says so by not offering files.
-- **Following a reply is the site's.** Baseplate does not watch, read or
-  keep the answer: the site writes it on its own page, which is where the
-  user is (one platform) or in the tiled window they can see (several). A
-  hidden tab, a slow site, a bot check — each shows itself where it happens.
-  When a page stops matching its selectors, the ask itself fails and says
-  why under the box (`health`, below).
+- **Current replies and review.** The shell assigns a UUID to each send
+  and ignores late results from older sends. On success,
+  [ReplyStage](../src/ui/newtab/ReplyStage.tsx) requests `panelReplies`
+  every 750 ms until all rows finish or the five-minute deadline passes.
+  A failed read can be retried. The worker looks up `singleRound` or
+  `reviewRound` in `storage.session`, reads snapshots from the referenced
+  tabs, then checks the round again. Records contain identifiers and tab
+  references. Reply text stays in the live pages and UI state.
+
+  `reviewPanels` serializes access with panel sends. It requires the latest
+  multi-platform round, an enabled judge and a complete response from each
+  participant. A request from a site tab must belong to that round. The
+  worker quotes the named responses in a new chat on the judge's site and
+  registers its tab for polling. Each repeat creates another chat.
 
 ## The DOM adapter and selectors
 
@@ -544,8 +463,5 @@ Chrome ([acceptance.md](acceptance.md)).
 - Sending goes through the site's page, as the user would. Nothing reads or
   copies the browser's cookies, and no request is made to a site's own
   endpoints.
-- Baseplate keeps no conversation. There is no archive, no list of chats, no
-  answer page and no sign-in state of its own: the sites hold all of it.
-- A new tab never re-creates a platform's chat management. What the sites do
-  well stays theirs; the box does the one thing they can't, putting the same
-  question into several of them at once.
+- The sites retain chats and login state. A new-tab round can display
+  current replies. Review explicitly forwards them to the chosen judge.
