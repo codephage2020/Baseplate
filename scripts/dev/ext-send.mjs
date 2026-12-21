@@ -1,10 +1,6 @@
-// Sends a prompt through the built extension against a stand-in DeepSeek
-// page served at chat.deepseek.com: the new tab asks one platform, that
-// site's own tab comes to the front, and the question is typed and sent
-// there — Baseplate keeps nothing of it and draws no page of its own. A
-// second send carries a file, which must reach the page's upload input with
-// its bytes. The real sites need a sign-in; this proves the path without one.
-//
+// Send through the stand-in site's composer, then check that tracked sends
+// return to the originating new tab with the matching reply. Also verify
+// attachment bytes and the edited excerpts from the workspace drawer.
 //   npm run build && node scripts/dev/ext-send.mjs
 import fs from 'node:fs'
 import os from 'node:os'
@@ -54,8 +50,6 @@ try {
   await page.goto(`chrome-extension://${id}/newtab.html?focus`)
   await page.waitForTimeout(800)
 
-  // The way a user asks: the new tab names one platform, and the question is
-  // typed and answered on that site's own page, in front.
   const onSite = async (text) => {
     const until = Date.now() + 60_000
     while (Date.now() < until) {
@@ -68,13 +62,21 @@ try {
     }
     throw new Error(`the site page never showed ${text}`)
   }
-  // The way a user asks: "@" opens the platforms, DeepSeek is picked, and the
-  // question is typed and answered on that site's own page, in front.
+  const checkReturn = async (text) => {
+    await page.getByRole('region', { name: '模型回复' }).getByRole('article').getByText(text).waitFor()
+    return page.evaluate(async () => {
+      const tab = await chrome.tabs.getCurrent()
+      return tab.active && (await chrome.windows.get(tab.windowId)).focused
+    })
+  }
+
   await page.locator('textarea').fill('@')
   await page.getByTitle(/^DeepSeek/).click()
-  await page.locator('textarea').fill('潮水几点退')
+  await page.locator('textarea').fill('潮水几点退？')
   await page.locator('textarea').press('Enter')
-  await onSite('收到：潮水几点退')
+  await onSite('收到：潮水几点退？')
+  const firstReturn = await checkReturn('收到：潮水几点退？')
+  await page.getByRole('button', { name: '返回首页' }).click()
 
   // A file goes through the page's own upload input; the stand-in echoes its name and size.
   await page.evaluate(() =>
@@ -100,12 +102,16 @@ try {
   await second.locator('p').evaluate((p) => getSelection().selectAllChildren(p))
   await page.bringToFront()
   await page.locator('textarea').fill('')
+  await page.getByRole('button', { name: '展开抽屉' }).click()
+  await page.getByRole('button', { name: '快捷工具' }).click()
   await page.getByRole('button', { name: '对比网页' }).click()
   await page.getByRole('button', { name: /甲地潮汐/ }).click()
   await page.getByRole('button', { name: /乙地潮汐/ }).click()
+  // Finish both asynchronous reads before editing the first excerpt.
+  if (await page.getByLabel('编辑 乙地潮汐').inputValue() !== '晚潮七点') errors.push('unexpected selection text')
   const preview = page.getByLabel('编辑 甲地潮汐')
   if (await preview.inputValue() !== '早潮六点') errors.push('unexpected article text')
-  await page.locator('summary').first().click()
+  await page.locator('details').filter({ has: preview }).locator('summary').click()
   await preview.fill('早潮六点半')
   await page.getByRole('button', { name: /加入提问/ }).click()
   if (await site.getByText(/早潮六点半/).count()) errors.push('page text sent before submit')
@@ -115,16 +121,12 @@ try {
   if (!response.includes('早潮六点半') || !response.includes('晚潮七点') ||
       /无关段落|隐藏文字|key=private/.test(response)) errors.push('page context differs from the preview')
 
-  const live = () => context.serviceWorkers()[0] ?? worker
-  const siteTabActive = await live()
-    .evaluate(async () => (await chrome.tabs.query({ url: 'https://chat.deepseek.com/*' })).some((t) => t.active))
-    .catch(() => false)
+  const comparisonReturn = await checkReturn('早潮六点半')
   const answerTabs = context.pages().filter((p) => p.url().includes('/chat.html')).length
   const backHome = /\/newtab\.html(\?focus)?$/.test(page.url())
-  const result = { id, flow: { siteTabActive, answerTabs, backHome }, errors }
+  const result = { id, flow: { firstReturn, comparisonReturn, answerTabs, backHome }, errors }
   console.log(JSON.stringify(result, null, 1))
-  // The question was answered on the site, in front, not in Baseplate.
-  if (!siteTabActive || answerTabs !== 0 || !backHome || errors.length) process.exitCode = 1
+  if (!firstReturn || !comparisonReturn || answerTabs !== 0 || !backHome || errors.length) process.exitCode = 1
 } finally {
   await context.close()
   fs.rmSync(profile, { recursive: true, force: true })

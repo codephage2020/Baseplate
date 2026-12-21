@@ -30,9 +30,10 @@ to changes affecting the corresponding behavior.
    | `npm run ext:relay` | Forwarding a question between sites |
 
    **Focus assertion in ext:send.** [The script](../scripts/dev/ext-send.mjs)
-   expects `siteTabActive` after delivery. The [new-tab API](../extension/lib/newtab-api.ts)
-   calls `returnToStage` for a successful tracked send. Check delivery and
-   final focus separately against S1 and S2 in the manual checklist.
+   verifies delivery on the stand-in site and waits for the corresponding
+   reply on the originating new tab. Both the initial question and the webpage
+   comparison must leave that tab active in a focused window. The attachment
+   check calls the API directly without a round ID and verifies the upload.
 
    For live replies and context, also inspect
    [panel review](../test/extension/panel-review.test.ts),

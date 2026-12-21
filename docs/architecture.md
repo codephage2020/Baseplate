@@ -447,8 +447,8 @@ Chromium on a throwaway profile, with stand-in site pages, and never sign in;
 [verification.md](verification.md) says which to run.
 `ext-check` (the pages render, no site opens on its own, Settings lists the
 seven sites and offers 打开网页 for one), `ext-send` (one platform asked from
-the new tab is typed into the stand-in site's own page, in front, with no
-answer page opened and the new tab left in place), `ext-panels` (two
+the new tab, attachment delivery, edited comparison excerpts and focus
+returning to the originating tab with the matching reply), `ext-panels` (two
 platforms at once: a tiled popup window each, the question in both, the same
 windows reused by the next question and one made again after it is closed),
 `ext-health` (a broken selector set, the fallback, the next send),
