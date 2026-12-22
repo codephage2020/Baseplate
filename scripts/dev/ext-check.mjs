@@ -1,14 +1,6 @@
-// Loads the built extension into Playwright's Chromium on a throwaway
-// profile (no sign-ins: the sites' own parts need your Chrome) and checks the
-// new tab page: it renders without errors, lists frequent sites, opens a
-// typed address, searches with ⌘Enter, shows an uploaded background, and
-// opens the settings column, where the platform list holds the sites and each
-// one opens its own page; a
-// new tab opened as the browser does puts the keyboard in the box; a site
-// tile works from the keyboard alone (Enter opens, Space moves, Tab reaches
-// the hidden ×); the backup file goes out and comes back. The page opens no
-// site of its own: a question is asked on the site's page, never here. Saves
-// screenshots of the plain and the pictured page.
+// Exercise the built new tab, workspace, settings and webpage command bar
+// in a temporary Chromium profile. Save screenshots before and after setting
+// a picture. Report the failed checks alongside the observed browser state.
 //
 //   npm run build && node scripts/dev/ext-check.mjs [out-dir]
 import fs from 'node:fs'
@@ -118,14 +110,18 @@ try {
     readyMs: paint.first !== null ? Math.round(paint.first) : null,
   }
 
-  const sites = await page.locator('nav[aria-label="常用网站"] a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+  const openDrawer = async (tab = '全部站点') => {
+    await page.getByRole('button', { name: '展开抽屉' }).click()
+    const drawer = page.getByRole('dialog', { name: '工作抽屉' })
+    await drawer.getByRole('button', { name: tab }).click()
+  }
+  const sites = await page.getByRole('navigation', { name: '快捷入口' }).getByRole('link').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
   const clock = await page.locator('time').first().textContent().catch(() => null)
 
-  // A typed address opens a tab of its own, as every jump from the box now
-  // does, after the curtain has said where it is going.
+  // Direct navigation opens a new tab.
   const box = page.locator('textarea')
   await box.fill('example.org/path')
-  const hint = await page.getByText('网址直达').textContent().catch(() => null)
+  const hint = await page.locator('.masthead-telemetry[title="网址直达"]').getAttribute('title')
   const jumped = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null)
   await box.press('Enter')
   const jumpTab = await jumped
@@ -169,10 +165,12 @@ try {
       asked.every((a) => a.q === '潮汐' && a.cookie === null) &&
       engineRows.some((row) => row.startsWith('潮汐表Google 搜索')),
   }
-  await context.unroute(/^https:\/\/suggestqueries\.google\.com\//)
+  // Keep subsequent queries on the stand-in endpoint.
+  await context.route(/^https:\/\/suggestqueries\.google\.com\//, route =>
+    route.fulfill({ contentType: 'application/json', body: '["", []]' }),
+  )
 
-  // A prefix pinned with Tab searches only there. Enter with no row chosen
-  // still asks, and ↓ then Enter switches to the tab that is already open.
+  // A prefix pinned with Tab searches only there.
   await page.goto(newtab)
   const pinnedBox = page.locator('textarea')
   await pinnedBox.fill('gh 潮汐')
@@ -185,20 +183,23 @@ try {
   await page.waitForTimeout(200)
   const pinned = await page.locator('[title="在 GitHub 搜索"]').count()
   const boxAfterTab = await pinnedBox.inputValue()
-  // Enter on the pin opens the search. Stop it: the check must not load GitHub.
-  await page.route(/github\.com\/search/, (route) => route.abort())
-  await pinnedBox.press('Enter')
-  await page.waitForTimeout(400)
-  const pinnedSearch = page.url()
-  await page.unroute(/github\.com\/search/)
-  // A page already open. Enter on its title, with no row chosen, must not leave.
+  // Route the new tab at context level so the first request is intercepted.
+  await context.route('https://github.com/search**', route => route.fulfill({ body: 'ok' }))
+  const [github] = await Promise.all([context.waitForEvent('page'), pinnedBox.press('Enter')])
+  await github.waitForURL('https://github.com/search**')
+  const pinnedSearch = github.url()
+  await github.close()
+
+  // Locate the matching tab after the primary and cross-target actions.
   const titled = await context.newPage()
   await titled.goto('https://example.org/')
   await titled.evaluate(() => { document.title = '潮汐专页' })
   await page.goto(newtab)
+  await page.bringToFront()
   const seenTabs = await page.evaluate(async () => (await window.newtab.openTabs()).map((tab) => tab.title))
   await page.locator('textarea').fill('潮汐专页')
   await page.waitForTimeout(200)
+  await page.getByRole('option', { name: /潮汐专页.*已打开的标签/ }).waitFor()
   const rowsBefore = await page.getByRole('option').allTextContents()
   // The rows are reachable from the keyboard alone: Ctrl+N picks the first, whose
   // id the listbox names, and Esc lets go of it again.
@@ -209,15 +210,15 @@ try {
   await page.locator('textarea').press('Escape')
   await page.waitForTimeout(150)
   const afterEscape = await page.getByRole('listbox').getAttribute('aria-activedescendant')
-  const stayedOnEnter = page.url()
-  await page.locator('textarea').press('ArrowDown')
+  const tabIndex = rowsBefore.findIndex(row => /潮汐专页.*已打开的标签/.test(row))
+  if (tabIndex < 0) throw Error('Open tab missing from ' + JSON.stringify(rowsBefore))
+  for (let i = 0; i <= tabIndex; i++) await page.locator('textarea').press('ArrowDown')
   const chosenRow = await page.locator('[role=option][aria-selected=true]').textContent().catch(() => null)
   await page.locator('textarea').press('Enter')
   await page.waitForTimeout(400)
   const activeTitle = await worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.title ?? null)
   const switched = {
     seenTabs,
-    stayedOnEnter: stayedOnEnter.includes('newtab.html'),
     activeTitle,
     activeDescendant: Boolean(activeDescendant) && activeDescendant === rowIdOfChosen,
     escapeLetsGo: afterEscape === null,
@@ -325,26 +326,35 @@ try {
   await barPage.goto('https://example.org/')
   // The shortcut inside the page (⌘⇧K, or Ctrl+Shift+K where ⌘ is not the key).
   await barPage.keyboard.press('Meta+Shift+K')
-  await barPage.waitForTimeout(400)
+  const command = async () => {
+    const url = `chrome-extension://${id}/command.html`
+    const frame = barPage.frame({ url }) ?? await barPage.waitForEvent('framenavigated', f => f.url() === url)
+    await frame.getByRole('dialog', { name: '网页命令栏' }).waitFor()
+    return frame
+  }
+  const frame = await command()
   const barOpen = await barPage.locator('#baseplate-command').count()
-  await barPage.keyboard.type('example.org/from-bar')
-  await barPage.waitForTimeout(300)
-  const barRows = await barPage.locator('#baseplate-command ul[role=listbox] li').allInnerTexts().catch(() => [])
-  await barPage.keyboard.press('Enter')
-  await barPage.waitForTimeout(800)
+  const barBox = frame.getByRole('textbox')
+  // The command starts with the current page attached. Remove it for navigation.
+  await barBox.press('Backspace')
+  await barBox.fill('example.org/from-bar')
+  const barOptions = frame.getByRole('option')
+  await barOptions.first().waitFor()
+  const barRows = await barOptions.allInnerTexts()
+  await barBox.press('Enter')
+  await barPage.waitForURL('https://example.org/from-bar')
   const barOpened = barPage.url()
   // The bar itself, from the worker's own command (what a rebindable ⌘⇧K reaches).
   await barPage.goto('https://example.org/')
   await barPage.bringToFront()
   await worker.evaluate(async () => {
-    const tabs = await chrome.tabs.query({})
-    const tab = tabs.find((t) => t.url?.startsWith('https://example.org/')) ?? tabs[0]
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
     if (tab?.id !== undefined) await chrome.tabs.sendMessage(tab.id, { kind: 'open-command-bar' })
   })
-  await barPage.waitForTimeout(400)
+  const reopened = await command()
   const barFromCommand = await barPage.locator('#baseplate-command').count()
-  await barPage.keyboard.press('Escape')
-  await barPage.waitForTimeout(200)
+  await reopened.getByRole('textbox').press('Escape')
+  await barPage.locator('#baseplate-command').waitFor({ state: 'detached' })
   const barClosed = await barPage.locator('#baseplate-command').count()
   places.commandBar = {
     shown: barOpen === 1,
@@ -355,19 +365,20 @@ try {
   }
   await barPage.close()
 
-  // A line for the day, under the clock, once it is turned on.
+  // Daily lines can be anonymous. Check visibility independently of attribution.
   await page.evaluate(async () => {
     const prefs = await window.newtab.prefs()
     await window.newtab.setPrefs({ dayLine: true })
   })
   await page.goto(newtab)
   await page.waitForTimeout(700)
-  const line = await page.locator('time').locator('xpath=../..').getByText(/——/).textContent().catch(() => null)
+  const dailyLine = page.locator('main p[data-over-water]:not(.masthead-greeting)')
+  const line = await dailyLine.innerText()
   await page.evaluate(async () => {
     const prefs = await window.newtab.prefs()
     await window.newtab.setPrefs({ dayLine: false })
   })
-  places.dayLine = { shown: Boolean(line && line.includes('——')) }
+  places.dayLine = { shown: Boolean(line?.trim()) }
 
   // Bookmarks: a bar of the first level, a folder opening its pages in place.
   await worker.evaluate(async () => {
@@ -378,12 +389,15 @@ try {
   })
   await page.evaluate(async () => {
     const prefs = await window.newtab.prefs()
-    await window.newtab.setPrefs({ bookmarks: 'bar' })
+    await window.newtab.setPrefs({ bookmarks: 'bar', rows: prefs.rows.map(row => row.id === 'bookmarks' ? { ...row, on: true } : row) })
   })
   await page.goto(newtab)
   await page.waitForTimeout(1200)
-  const barShown = await page.getByRole('navigation', { name: '书签' }).isVisible().catch(() => false)
+  places.dayLine.hidden = await dailyLine.isHidden()
+  await openDrawer('精选书签')
   const bar = page.getByRole('navigation', { name: '书签' })
+  await bar.waitFor()
+  const barShown = await bar.isVisible()
   // The tree's top level is a folder here (a fresh profile's bar is empty), and
   // the folder inside it opens the page in place.
   await bar.getByRole('button').first().click()
@@ -397,7 +411,7 @@ try {
   places.bookmarks = { barShown, folderOpened: folderOpened === 1 }
   await page.evaluate(async () => {
     const prefs = await window.newtab.prefs()
-    await window.newtab.setPrefs({ bookmarks: 'off' })
+    await window.newtab.setPrefs({ bookmarks: 'off', rows: prefs.rows.map(row => row.id === 'bookmarks' ? { ...row, on: false } : row) })
   })
 
   // The clock: 12 hours with seconds in one face, then the stacked one, from prefs.
@@ -410,20 +424,18 @@ try {
   await page.goto(newtab)
   await page.waitForTimeout(1200)
   const plainText = (await page.locator('time').first().textContent()) ?? ''
-  const clockPx = await page.locator('time').first().evaluate((el) => getComputedStyle(el).fontSize)
   await setClock({ face: 'stacked' })
   await page.goto(newtab)
-  await page.waitForTimeout(900)
-  const clockFace = await page.locator('time').first().getAttribute('data-face')
-  const hoursParts = await page.locator('time').first().locator('span').allTextContents()
+  await page.getByTitle('专注模式').click()
+  const focusTime = page.getByTitle('退出专注').locator('time')
+  const clockFace = await focusTime.getAttribute('data-face')
+  const clockPx = await focusTime.evaluate(el => getComputedStyle(el).fontSize)
   places.clock = {
     text: plainText,
     twelve: /(上午|下午)$/.test(plainText),
     seconds: (plainText.match(/:/g) ?? []).length === 2,
-    // The hours, the minutes, and the 上午/下午 label in the same element
-    // (the hairline between them has no text of its own).
-    stacked: clockFace === 'stacked' && hoursParts.filter((t) => t.trim()).length === 3,
-    large: clockPx === '104px',
+    stacked: clockFace === 'stacked' && await focusTime.locator('br').count() === 1,
+    large: clockPx === '136px', // 104px large face plus 32px in focus mode.
   }
   await page.evaluate(async () => {
     const prefs = await window.newtab.prefs()
@@ -478,28 +490,29 @@ try {
   // picker follows at once (the worker hears the change and tells it).
   await page.evaluate(() => window.newtab.setPlatformPrefs({ order: ['kimi', 'deepseek', 'claude', 'chatgpt'], disabled: ['chatgpt'] }))
   await page.waitForTimeout(600)
-  const picker = await page.locator('button.pick').evaluateAll((bs) => bs.map((b) => b.textContent.trim()))
+  await page.getByRole('button', { name: /^切换平台/ }).click()
+  const picker = await page.getByRole('group', { name: 'AI 平台' }).getByRole('option').evaluateAll(bs => bs.map(b => b.title))
+  await page.keyboard.press('Escape')
   await page.evaluate(() => window.newtab.setPlatformPrefs({ order: [], disabled: [] }))
 
-  // The new tab's own arrangement: four layouts, picked in Settings beside
-  // the page (nothing floats in its corners now), which follows at once.
+  const panel = page.getByRole('dialog', { name: '设置', exact: true })
   const settingsColumn = async () => {
-    await page.getByRole('button', { name: '设置' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await panel.waitFor()
   }
   await settingsColumn()
-  const layoutPanel = page.getByRole('complementary', { name: '设置' })
-  await layoutPanel.getByRole('button', { name: '新标签页' }).click()
-  await layoutPanel.getByRole('button', { name: /分栏/ }).click()
+  await panel.getByRole('button', { name: '新标签页' }).click()
+  await panel.getByRole('button', { name: /分栏/ }).click()
   await page.waitForTimeout(500)
   const layoutSplit = await page.locator('main').getAttribute('data-layout')
-  await layoutPanel.getByRole('button', { name: /居中/ }).click()
+  await panel.getByRole('button', { name: /居中/ }).click()
   await page.waitForTimeout(400)
   const layoutBack = await page.locator('main').getAttribute('data-layout')
-  await layoutPanel.getByRole('button', { name: '关闭设置' }).click()
+  await panel.getByRole('button', { name: '关闭设置' }).click()
   await page.waitForTimeout(300)
 
-  // A site the user adds sits before the browser's own; removing it leaves.
+  // Add a custom site in the workspace, remove it and undo the removal.
+  await openDrawer()
   await page.getByRole('button', { name: '添加常用网站' }).click()
   await page.getByRole('textbox', { name: '网址', exact: true }).fill('github.com')
   await page.getByRole('button', { name: '添加', exact: true }).click()
@@ -522,6 +535,7 @@ try {
   ] }))
   await page.goto(newtab)
   await page.waitForTimeout(800)
+  await openDrawer()
   const firstTile = page.locator('nav[aria-label="常用网站"] a[title="第一"]')
   const secondTile = page.locator('nav[aria-label="常用网站"] a[title="第二"]')
   await firstTile.hover()
@@ -555,47 +569,34 @@ try {
   await page.goto(newtab)
   await page.waitForTimeout(600)
 
-  // How many sites show and in how many columns, from Settings.
+  // The drawer fits its columns to the available space. The count and
+  // icon size come from preferences, including on a narrower viewport.
   await page.evaluate(async () => {
     const prefs = await window.newtab.prefs()
-    await window.newtab.setPrefs({ siteRow: { ...prefs.siteRow, count: 4, columns: 5, size: 'small' } })
+    await window.newtab.setPrefs({ siteRow: { ...prefs.siteRow, count: 4, size: 'small' } })
   })
   await page.goto(newtab)
-  await page.waitForTimeout(600)
-  const rowColumns = await page.locator('nav[aria-label="常用网站"]').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
-  const sitesRow = { siteBack, dragged, removeKey, keyed, enterOpened, rowColumns }
-  await page.evaluate(async () => {
-    const prefs = await window.newtab.prefs()
-    await window.newtab.setPrefs({ siteRow: prefs.siteRow }) // keep the size, restore nothing else
-  })
-
-  // Beside the greeting, a step quieter: the day in the Chinese calendar,
-  // as a tail to the sentence rather than a line of its own.
-  const greeting = await page
-    .locator('p')
-    .filter({ hasText: /^(夜深了|早上好|中午好|下午好|晚上好)，/ })
-    .first()
-    .evaluate((el) => {
-      const tail = [...el.querySelectorAll('span')].find((s) => (s.textContent ?? '').startsWith('农历'))
-      return {
-        text: el.textContent ?? '',
-        tail: tail?.textContent ?? null,
-        smaller: tail ? getComputedStyle(tail).fontSize !== getComputedStyle(el).fontSize : false,
-      }
-    })
-
-  // Settings open as a column on the right, a quarter of the window, with the
-  // new tab still drawn beside it: a list of sections on the left of the
-  // column, one section at a time — the page itself never goes away.
-  // A button in the corner opens it (the edge trigger is gone).
-  await page.getByRole('button', { name: '设置' }).click()
+  const greeting = await page.locator('.masthead-greeting').innerText()
+  const lunar = page.locator('.masthead-eyebrow').getByText(/^农历/)
+  const smaller = await lunar.evaluate(el => parseFloat(getComputedStyle(el).fontSize)) <
+    await page.locator('.masthead-greeting').evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+  await openDrawer()
+  const grid = page.getByRole('navigation', { name: '常用网站' })
+  const columns = () => grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').filter(x => x !== '0px').length)
+  const rowColumns = await columns()
+  const count = await grid.getByRole('link').count()
+  const iconWidth = await grid.locator('.site-icon-plate').first().evaluate(el => el.offsetWidth)
+  await page.setViewportSize({ width: 560, height: 800 })
+  const narrowColumns = await columns()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const sitesRow = { siteBack, dragged, removeKey, keyed, enterOpened, rowColumns, narrowColumns, count, iconWidth }
+  await page.getByRole('button', { name: '收起抽屉' }).click()
+  await settingsColumn()
   await page.waitForTimeout(400)
-  const panel = page.getByRole('complementary', { name: '设置' })
   const settingsOpened = await panel.getByRole('navigation', { name: '设置分类' }).isVisible().catch(() => false)
-  const settingsPanel = await panel.getByRole('navigation', { name: '设置分类' }).isVisible().catch(() => false)
   const panelWidth = await panel.boundingBox().then((box) => Math.round(box?.width ?? 0))
   // The grip on its left edge drags it wider, and the width is kept.
-  const grip = await panel.getByRole('separator', { name: '调整设置的宽度' }).boundingBox()
+  const grip = await panel.getByRole('separator', { name: '调整设置栏宽度' }).boundingBox()
   if (grip) {
     await page.mouse.move(grip.x + 1, 300)
     await page.mouse.down()
@@ -604,24 +605,21 @@ try {
     await page.waitForTimeout(400)
   }
   const draggedWidth = await panel.boundingBox().then((box) => Math.round(box?.width ?? 0))
-  // The page beside it is still the new tab, and narrower by the column.
-  const besideStillHome = (await page.locator('time').count()) > 0
+  const stageBox = await page.getByRole('main').boundingBox()
+  const besideStillHome = stageBox && stageBox.x + stageBox.width <= page.viewportSize().width - draggedWidth + 1
   const sections = await panel.getByRole('navigation', { name: '设置分类' }).getByRole('button').allInnerTexts().catch(() => [])
   // A section opens in place; the appearance one has the theme.
   await panel.getByRole('button', { name: '外观' }).click()
   const theme = await panel.getByRole('button', { name: '深色' }).isVisible().catch(() => false)
-  // The platform section lists the seven sites, and each one's settings open
-  // its own page. Nothing is added or configured here: no provider of the
-  // user's own, no API to set up.
-  await panel.getByRole('button', { name: 'AI 平台' }).click()
-  // The list is read from the worker: wait for its rows before counting them.
-  await panel.getByRole('button', { name: /DeepSeek 的设置/ }).waitFor({ timeout: 5_000 }).catch(() => {})
-  const platformRows = await panel.getByRole('button', { name: /的设置$/ }).count()
-  await panel.getByRole('button', { name: /DeepSeek 的设置/ }).click().catch(() => {})
-  const usage = await panel.getByRole('button', { name: '打开网页' }).first().isVisible().catch(() => false)
+  // Each built-in platform has its own toggle and direct link.
+  await panel.getByRole('button', { name: 'AI 平台', exact: true }).click()
+  const openSite = panel.getByRole('button', { name: '打开 DeepSeek 网页' })
+  await openSite.waitFor()
+  const platformRows = await panel.getByRole('switch', { name: /^使用 / }).count()
+  const usage = await openSite.isEnabled() && await panel.getByRole('button', { name: /^打开 .+ 网页$/ }).count() === 7
   const noSiteApi = (await panel.getByText('使用方式').count()) === 0
   const noProvider = (await panel.getByRole('button', { name: /新增提供商|使用 magpie/ }).count()) === 0
-  const stillHome = await page.locator('time').count()
+  const stillHome = await page.locator('time').isVisible()
 
   // The backup (Settings → 关于): the prefs and the settings in one file,
   // nothing secret, and importing it again leaves the same prefs here.
@@ -640,6 +638,37 @@ try {
     }
   })
   const backedUp = backup.format === 'baseplate-backup' && !backup.secrets && backup.theme !== null && backup.same
+
+  const checks = {
+    startup: atInstall === 0 && afterRestart === 0 && focus.box === 'TEXTAREA',
+    paint: firstPaint.drewAfterPrefsMs !== null && firstPaint.drewAfterPrefsMs <= 500 && firstPaint.readyMs <= 4000,
+    shortcuts: sites.length === 6,
+    address: hint === '网址直达' && opened === 'https://example.org/path',
+    search: new URL(searched).searchParams.get('q') === '潮汐 成因' && suggested.ok,
+    prefix: pinned === 1 && boxAfterTab === '潮汐' && new URL(pinnedSearch).searchParams.get('q') === '潮汐',
+    tabSwitch: switched.activeDescendant && switched.escapeLetsGo && switched.activeTitle === '潮汐专页',
+    places: places.bookmark && places.history && places.pinyin && places.learned && places.forgotten,
+    scopes: places.localScope && places.command.rows >= 5,
+    sync: places.synced.layout === 'split' && places.synced.hiddenSites === null,
+    entryways: places.entryways.menuAdded && places.entryways.omnibox === 'bp',
+    commandBar: places.commandBar.shown && barRows.length > 0 && places.commandBar.opened &&
+      places.commandBar.fromCommand && places.commandBar.closed,
+    clock: places.clock.twelve && places.clock.seconds && places.clock.stacked && places.clock.large,
+    masthead: Boolean(greeting) && smaller && places.dayLine.shown && places.dayLine.hidden,
+    bookmarks: places.bookmarks.barShown && places.bookmarks.folderOpened,
+    pictures: places.bing.shown && places.bing.kept && pictured === 1,
+    layout: layoutSplit === 'split' && layoutBack === 'center',
+    editSite: addedSite === 1 && siteGone && siteBack,
+    dragSite: dragged[0] === '第二' && keyed[0] === '第一',
+    keyboardSite: removeKey.label === '删掉 第一' && removeKey.opacity === '1' && enterOpened,
+    grid: count === 4 && iconWidth === 36 && narrowColumns >= 1 && narrowColumns < rowColumns,
+    settings: settingsOpened && theme && stillHome && besideStillHome && panelWidth === 360 && draggedWidth === 440,
+    options: sections.includes('快捷键') && sections.join() === optionsSections.join(),
+    picker: picker.slice(0, 3).join() === 'Kimi,DeepSeek,Claude' && !picker.includes('ChatGPT'),
+    platforms: platformRows === 7 && noProvider && usage && noSiteApi,
+    backup: backedUp,
+  }
+  const failed = Object.keys(checks).filter(name => !checks[name])
 
   console.log(
     JSON.stringify(
@@ -664,7 +693,6 @@ try {
         layout: { split: layoutSplit, back: layoutBack, addedSite, siteGone },
         sitesRow,
         greeting,
-        settingsPanel,
         sections,
         theme,
         usage: usage && noSiteApi,
@@ -682,6 +710,7 @@ try {
         siteTabsAtInstall: atInstall,
         afterRestart,
         backup,
+        failed,
         errors,
         out,
       },
@@ -689,13 +718,7 @@ try {
       1,
     ),
   )
-  // No site opens on its own: not at install, not for the list. The settings'
-  // list holds exactly the seven sites, each with its own page. The backup
-  // goes out and comes back.
-  if (atInstall !== 0 || errors.length || platformRows !== 7 || !noProvider || !usage || !noSiteApi || !backedUp || !places.bookmark || !places.history || !places.pinyin || !places.learned || !places.forgotten || !places.localScope || places.command.rows < 5 || !switched.activeDescendant || !switched.escapeLetsGo || !places.clock.twelve || !places.clock.seconds || !places.clock.stacked || !places.clock.large ||
-    !sitesRow.siteBack || sitesRow.dragged[0] !== '第二' || sitesRow.removeKey.label !== '删掉 第一' || sitesRow.removeKey.opacity !== '1' || sitesRow.keyed[0] !== '第一' || !sitesRow.enterOpened ||
-    sitesRow.rowColumns !== 5 || !places.dayLine.shown ||
-    !(greeting.tail ?? '').startsWith('农历') || !greeting.smaller || !places.options.sections.includes('快捷键') || !places.entryways.menuAdded || firstPaint.drewAfterPrefsMs === null || firstPaint.drewAfterPrefsMs > 500 || firstPaint.readyMs > 4000 || places.synced.layout !== 'split' || places.synced.hiddenSites !== null || places.entryways.omnibox !== 'bp' || !places.commandBar.shown || !places.commandBar.opened || !places.commandBar.fromCommand || !places.commandBar.closed || !places.bing.shown || !places.bing.kept || !places.bookmarks.barShown || !places.bookmarks.folderOpened || !suggested.ok || panelWidth !== 360 || draggedWidth !== 440 || !settingsOpened || !besideStillHome ) process.exitCode = 1
+  if (failed.length || errors.length) process.exitCode = 1
 } finally {
   await context.close()
   fs.rmSync(profile, { recursive: true, force: true })
